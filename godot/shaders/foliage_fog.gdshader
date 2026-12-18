@@ -14,6 +14,6 @@ void vertex() {
 }
 void fragment() {
 	if (camera_pass > 0.5 && screen_pattern(FRAGCOORD.xy) > canopy_coverage(foliage_position)) { discard; }
-	ALBEDO = vec3(mix(0.035,1.0,texture(visibility_map,sight_uv).r));
+	ALBEDO = mix(vec3(.125,.215,.27),vec3(1.0),texture(visibility_map,sight_uv).r);
 	ALPHA = 1.0;
 }

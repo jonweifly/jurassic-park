@@ -280,7 +280,10 @@ func update(dt: float) -> void:
 			world.dino_ai.emit_noise(world.hero.position, 5.0, "hero", world.survivor_id(world.hero))
 			noise_clock = 1.0
 		if world.order == "build":
-			if world.session.work(target_id, dt * world.session.work_multiplier()):
+			# A prefabricated kit speeds up the first camp. Only normal worker labour is boosted.
+			var rate: float = world.session.work_multiplier()
+			if not world.session.island_run.is_empty() and world.session.elapsed < 120.0: rate *= 1.35
+			if world.session.work(target_id, dt * rate):
 				world.order = "idle"
 				world.sound.play_at("complete", world.hero.position)
 				world.hud.toast(world.Catalog.BUILDINGS[b.kind].name + "已建成。")

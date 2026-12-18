@@ -1,5 +1,6 @@
 extends RefCounted
 ## Authored standard-mode pacing; local dinosaur perception remains authoritative.
+const Run = preload("res://scripts/island_run.gd")
 const Hard = preload("res://scripts/hard_difficulty.gd")
 var world: Node
 
@@ -72,6 +73,7 @@ func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, he
 	if hard: limit = Hard.LIVING_LIMIT
 	# Keep a small reserve for authored evacuation encounters, without removing live foes.
 	if finale: limit += Hard.EVACUATION_RESERVE
+	elif not hard and not world.session.island_run.is_empty() and species.has("alpha_trex"): limit += 1
 	var available := maxi(0, limit - living_count())
 	for i in range(mini(available, species.size())):
 		if hard:
@@ -80,7 +82,7 @@ func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, he
 			var d: Node3D = world.dino_ai.spawn_patrol(species[i], world.extraction if finale else null)
 			Hard.strengthen(d, pressure, health_multiplier)
 		elif finale: world.dino_ai.spawn_patrol(species[i], world.extraction)
-		elif i == 0: world.dino_ai.spawn_patrol(species[i])
+		elif i == 0 or (not world.session.island_run.is_empty() and species[i] == "spitter"): world.dino_ai.spawn_patrol(species[i])
 		else: world.spawn_dinosaur(Vector3(10000, 0, 0), species[i])
 	if available < species.size():
 		# A population cap must not leave the camp quiet forever while old
@@ -97,6 +99,32 @@ func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, he
 			if d.position.distance_to(destination) > 60.0: continue
 			if world.dino_ai.redirect_patrol(d, destination): needed -= 1
 
+func wave_time(clock: Dictionary) -> float:
+	var s = world.session
+	var finale: float = s.duration - Run.FINAL_LEAD
+	# Leave recovery time before the last attack even after a radio completion.
+	return finale if clock.next > finale - 62.0 else float(clock.next)
+
+func short_wave(clock: Dictionary) -> void:
+	var s = world.session
+	if s.island_run.boss: return
+	var due := wave_time(clock)
+	if due - s.elapsed > 18.0: return
+	var wave := Run.next_wave(s, maxf(due, s.elapsed))
+	if not clock.get("warned", false):
+		clock.warned = true
+		world.hud.toast("林中异动 · " + wave.note)
+		world.sound.play_ui("warning")
+	if s.elapsed < due: return
+	clock.period = wave.period
+	clock.next = s.elapsed + clock.period
+	clock.recovery_used = false
+	clock.warned = false
+	spawn_group(wave.pack)
+	s.island_run.wave += 1
+	s.island_run.boss = wave.pack.has("alpha_trex")
+	world.hud.toast("第 %d 波 · %s" % [s.island_run.wave, wave.note])
+
 func update() -> void:
 	var s = world.session
 	if not s.completed_notice.is_empty():
@@ -104,9 +132,10 @@ func update() -> void:
 		world.sound.play_ui("complete")
 		s.completed_notice = ""
 	if s.phase == "playing":
+		Run.update(world)
 		if s.duration - s.elapsed <= 120 and not s.rescue_warned:
 			s.rescue_warned = true
-			world.hud.toast("救援将在 2 分钟内抵达！治疗伤势，查看北侧 H 撤离路线。")
+			world.hud.toast("救援将在 2 分钟内抵达！治疗伤势，查看地图上的 H 撤离路线。")
 			world.sound.play_ui("warning")
 		for clock in world.spawn_clocks:
 			if s.mode == "hard": continue
@@ -117,6 +146,9 @@ func update() -> void:
 					clock.next = maxf(clock.next, minf(s.elapsed + 45.0, clock.next + 45.0))
 					clock.recovery_used = true
 				clock.contact = combat
+				if not s.island_run.is_empty():
+					short_wave(clock)
+					continue
 				if not clock.get("warned", false) and clock.next - s.elapsed <= 12.0:
 					clock.warned = true
 					world.hud.toast("林间活动加剧。检查供电、修复防线，关闭电门。")
@@ -128,10 +160,19 @@ func update() -> void:
 				spawn_group(group() if s.mode == "standard" else clock.species)
 				world.hud.toast("林间传来咆哮……岛上出现了新的恐龙。")
 	elif s.phase == "evacuate" and s.finale_wave < 3:
-		if s.evacuation_elapsed >= s.finale_wave * 60.0:
+		# The radio call stays immediate. The first pursuit gets a short delay on the
+		# solo island, leaving existing threats active during the run to H.
+		var short_run: bool = not s.island_run.is_empty()
+		if short_run and s.finale_wave == 0 and s.evacuation_elapsed == 0.0:
+			world.hud.toast("救援已抵达！前往 H 点，首批追兵将在 24 秒后出发。")
+			world.sound.play_ui("rescue")
+		var grace := Run.LANDING_GRACE if short_run and s.finale_wave == 0 else 0.0
+		if s.evacuation_elapsed >= s.finale_wave * 60.0 + grace:
 			if s.mode == "standard": spawn_group(["raptor", "small_raptor"] if s.finale_wave < 2 else ["young_trex"], true)
-			if s.finale_wave == 0:
-				world.hud.toast("救援已抵达！5 分钟内前往北侧 H；生存模式需要守住停机坪 12 秒。")
+			if s.finale_wave == 0 and short_run:
+				world.hud.toast("追兵正在赶往 H 点，留意林间动静。")
+			elif s.finale_wave == 0:
+				world.hud.toast("救援已抵达！5 分钟内前往地图上的 H；生存模式需要守住停机坪 12 秒。")
 				world.sound.play_ui("warning")
 			s.finale_wave += 1
 	if s.mode == "hard" and s.phase in ["playing", "evacuate"]:
@@ -139,18 +180,19 @@ func update() -> void:
 
 func objective() -> String:
 	var s = world.session
-	if s.phase == "evacuate": return "前往北侧 H 停机坪撤离"
+	if s.phase == "evacuate": return "前往地图上的 H 停机坪撤离"
 	if not s.has_completed("tent"): return "① 落脚：建造免费帐篷"
 	for b in s.buildings:
 		if b.hp > 0 and b.remaining <= 0 and b.hp < world.Catalog.max_health(b) * 0.6:
 			return "修复营地：" + world.Catalog.BUILDINGS[b.kind].name + "受损"
+	if not s.has_completed("fire") and not s.island_run.is_empty() and s.wood >= 5: return "② 用现有 5 木建造营火"
 	if not s.has_completed("fire"): return "② 左键树木，返送 5 木建营火"
 	if not s.has_completed("fossil"): return "③ 采集 10 木，建化石挖掘场"
 	if not s.has_completed("generator"): return "④ 左键挖掘场采金，建立电力"
 	if not s.has_completed("tower"): return "⑤ 建立弓箭塔与围栏防线"
-	if s.duration - s.elapsed <= 180: return "救援准备：治疗并检查北侧路线"
+	if s.duration - s.elapsed <= 180: return "救援准备：治疗并检查前往 H 的路线"
 	if not s.has_completed("laboratory"): return "⑥ 建基础建筑，选中后升级实验室"
-	if s.technologies.is_empty(): return "⑦ 研究防御或工具，准备下一轮来袭"
+	if s.technologies.size() <= (1 if not s.island_run.is_empty() else 0): return "⑦ 研究防御或工具，准备下一轮来袭"
 	if not s.has_completed("workshop"): return "⑧ 另建基础建筑升级工坊，准备野外装备"
 	return "守住营地，准备装备并探索岛上设施"
 
@@ -160,5 +202,8 @@ func field_window() -> String:
 	if world.session.mode != "standard": return "外出前检查防线 · 岛上巡游恐龙始终存在"
 	if world.spawn_clocks.is_empty(): return "外出前检查防线与补给"
 	var remaining := maxf(0, world.spawn_clocks[0].next - world.session.elapsed)
+	if not world.session.island_run.is_empty():
+		if world.session.island_run.boss: return "暴君已出没 · 看准重击范围，准备突围"
+		remaining = maxf(0, wave_time(world.spawn_clocks[0]) - world.session.elapsed)
 	if camp_in_combat(): return "附近正在交战 · 先处理威胁再出发"
 	return "下次增援约 %.0f 秒 · 现有恐龙仍会巡游" % remaining

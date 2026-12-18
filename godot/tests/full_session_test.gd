@@ -177,6 +177,7 @@ func run() -> void:
 		use_radio = index < 8
 		invariant_failure = false
 		world = load("res://scenes/main.tscn").instantiate()
+		world.persistence_enabled = false
 		root.add_child(world)
 		world.set_process(false)
 		world.set_physics_process(false)
@@ -184,14 +185,18 @@ func run() -> void:
 		world.start_session(1500.0, "standard", 8100 + index if content_variation else 0)
 		world.rng.seed = 65065 + index
 		camp = world.hero.position
+		var tower_time := -1.0
 		for tick in range(1805 * 30):
 			if tick % 15 == 0: think()
 			world._physics_process(1.0 / 30)
+			if tower_time < 0 and world.session.has_completed("tower"):
+				tower_time = snappedf(world.session.elapsed, 0.1)
+				print("FIRST TOWER ", index, " ", tower_time)
 			if tick % 300 == 0:
 				if world.session.wood < 0 or world.session.gold < 0 or world.director.living_count() > 42: invariant_failure = true
 				await process_frame
 			if world.session.phase in ["won", "lost"]: break
-		var entry := {"seed": 65065 + index, "strategy": strategy, "content_seed": world.session.adventure.get("run", {}).get("seed", 0), "events_resolved": world.session.adventure.get("events_done", []).size(), "radio": use_radio, "invariants": not invariant_failure, "result": world.session.phase, "elapsed": snappedf(world.session.elapsed, 0.1), "hp": world.hero.health, "kills": world.session.kills, "tech": world.session.technologies.keys(), "wood": world.session.wood, "gold": world.session.gold, "buildings": world.session.buildings.size()}
+		var entry := {"first_tower": tower_time, "evacuation_seconds": snappedf(world.session.evacuation_elapsed,0.1), "seed": 65065 + index, "strategy": strategy, "content_seed": world.session.adventure.get("run", {}).get("seed", 0), "events_resolved": world.session.adventure.get("events_done", []).size(), "radio": use_radio, "invariants": not invariant_failure, "result": world.session.phase, "elapsed": snappedf(world.session.elapsed, 0.1), "hp": world.hero.health, "kills": world.session.kills, "tech": world.session.technologies.keys(), "wood": world.session.wood, "gold": world.session.gold, "buildings": world.session.buildings.size()}
 		report.append(entry)
 		print("FULL SESSION ", JSON.stringify(entry))
 		if world.session.phase == "won": victories[strategy] += 1

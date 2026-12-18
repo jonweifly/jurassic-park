@@ -239,6 +239,9 @@ func test_pacing() -> void:
 		world.session.finale_wave = 0
 		var before: int = world.dinosaurs.size()
 		world.director.update()
+		expect(world.session.finale_wave == 0 and world.dinosaurs.size() == before, "Solo evacuation gives the player a head start")
+		world.session.evacuation_elapsed = 24.0
+		world.director.update()
 		expect(world.session.finale_wave == 1 and world.dinosaurs.size() > before, "Evacuation creates a real local encounter for seed " + str(seed_value))
 		world.director.update()
 		expect(world.session.finale_wave == 1, "No duplicate finale wave in same time window")

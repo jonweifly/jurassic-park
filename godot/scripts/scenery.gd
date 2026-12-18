@@ -44,7 +44,7 @@ var footprint_side := -1.0
 
 func _init(owner_world: Node) -> void:
 	world = owner_world
-	cinematic_enabled = "--cinematic-art" in OS.get_cmdline_user_args() and "--original-environment" not in OS.get_cmdline_user_args()
+	cinematic_enabled = world.cinematic_art_enabled and "--original-environment" not in OS.get_cmdline_user_args()
 	obstructions = ObstructionFade.new(world)
 	leaf_fog = make_foliage_fog(0.055)
 	leaf_fog.set_shader_parameter("canopy_cutout",true)
@@ -199,7 +199,7 @@ func add_ground_cover(island: Node) -> void:
 			var wa := side * 0.035 * (1.0 - low)
 			var wb := side * 0.035 * (1.0 - high)
 			for v in [a-wa,a+wa,b+wb,a-wa,b+wb,b-wb]:
-				surface.set_color(Color("3e5137").lerp(Color("78845a"),clampf(v.y/height,0,1)))
+				surface.set_color(Color("234839").lerp(Color("a1af62"),clampf(v.y/height,0,1)))
 				surface.add_vertex(v)
 	surface.generate_normals()
 	var mesh := surface.commit()
@@ -498,7 +498,8 @@ func add_ferns(parent: Node3D) -> void:
 	var fog := make_foliage_fog(0.045)
 	var fern_material := ShaderMaterial.new()
 	fern_material.shader = FoliageShader
-	fern_material.set_shader_parameter("vertex_color",not cinematic_enabled)
+	# Both fern meshes carry a stem-to-tip colour ramp in COLOR_0.
+	fern_material.set_shader_parameter("vertex_color",true)
 	fern_material.set_shader_parameter("strength",0.045)
 	wind_materials.append(fern_material)
 	for mesh in source.find_children("*","MeshInstance3D",true,false):
@@ -740,7 +741,10 @@ func update_building(node: Node3D, data: Dictionary) -> void:
 	if data.kind == "fire":
 		var rain_dampen: float = 1.0 - (world.weather.rain * 0.24 if world.weather else 0.0)
 		node.get_node("FireLight").visible = complete
-		node.get_node("FireLight").light_energy = ((0.85 if world.night else 0.28) + sin(clock*8)*0.025 + sin(clock*13)*0.018) * rain_dampen
+		# Use the same day envelope as the key so dusk doesn't pop the campfire on.
+		var sunlight := (cos(world.session.game_time() / world.Catalog.DAY_SECONDS * TAU - 0.5) + 1.0) * 0.5
+		var flame_power := lerpf(2.35, 0.32, smoothstep(0.12, 0.68, sunlight))
+		node.get_node("FireLight").light_energy = flame_power * (1.0 + sin(clock*8)*0.053 + sin(clock*13)*0.027) * rain_dampen
 		node.get_node("Embers").emitting = complete and not world.paused
 		node.get_node("Smoke").emitting = complete and not world.paused
 		for name in ["Flame","FlameCore"]:

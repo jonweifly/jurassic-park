@@ -92,14 +92,28 @@ void fragment() {
  surface=mix(surface,stone,rock*.88);
  vec3 sand=mix(vec3(.32,.27,.16),vec3(.58,.49,.30),clamp(dirt.r*1.2+fine.b*.18,0.0,1.0));
  surface.rgb=mix(surface.rgb,sand,bank*.85);
- vec3 tint=mix(vec3(.95,1.02,.85),vec3(1.09,1.01,.88),broad);
+ // Exposed meadow, shaded forest and compacted camp soil have distinct
+ // values even at low quality where the directional shadow atlas is off.
+ float meadow=(1.0-camp)*(1.0-floor_blend)*(1.0-bank)*(1.0-rock);
+ vec3 tint=mix(vec3(.84,1.05,.98),vec3(1.13,1.10,.84),smoothstep(.17,.80,broad));
+ tint=mix(tint,vec3(1.18,1.01,.88),camp);
+ tint=mix(tint,vec3(.83,.97,1.03),rock);
+ tint=mix(tint,vec3(1.07,1.03,.99),bank);
  // Large readable colour masses retain the hill silhouette at an RTS camera
  // distance; the fine texture must not flatten every face into the same grain.
-	 earth=mix(earth,surface.rgb*tint*(.86+macro*.26),(1.0-snow)*.91);
+ earth=mix(earth,surface.rgb*tint*(.84+macro*.32),(1.0-snow)*.91);
+ // Reuse the live tree mask and existing noise bands. Gaps brighten the
+ // forest fringe, while a harvested tree immediately reveals the meadow.
+ float gap=smoothstep(.36,.72,broad*.52+micro*.29+mid.r*.19);
+ float canopy=floor_blend*(1.0-camp)*(1.0-bank);
+ earth*=mix(vec3(1.0),mix(vec3(.61,.77,.81),vec3(.97,1.01,.90),gap),canopy);
+ earth*=1.0+meadow*(.035+.13*gap)*(1.0-snow);
+ // Water leaves a narrow dark trace above the actual shore.
+ earth*=1.0-.16*bank*(1.0-smoothstep(.0,.21,abs(terrain_position.y-lake_level)));
  float hollow=smoothstep(.54,.86,usage.b);
  float ridge=1.0-smoothstep(.20,.47,usage.b);
  vec3 face_tint=mix(vec3(.79,.83,.87),vec3(1.04,1.03,.94),smoothstep(.50,.98,terrain_normal.y));
- earth*=face_tint*(1.0-hollow*.18+ridge*.07);
+ earth*=face_tint*(1.0-hollow*.22+ridge*.105);
  // Broad stone seams wrap over real banks instead of using a flat top-down decal.
  float strata=sin(terrain_position.y*5.4+noise(terrain_position.xz*.4)*1.7);
  earth*=1.0-rock*(1.0-snow)*smoothstep(.48,.91,strata)*.085;
@@ -114,10 +128,10 @@ void fragment() {
  NORMAL=normalize(abs(determinant)*n-gradient);
 	float low_spots=1.0-smoothstep(.38,.65,surface.a);
 	float wet_stain=wetness*(1.0-snow)*(0.25+low_spots*.75);
-	earth=mix(earth,earth*vec3(.80,.88,.88),wet_stain*.18);
-	earth*=1.0-wetness*(1.0-snow)*0.16;
+	earth=mix(earth,earth*vec3(.72,.87,.95),wet_stain*.45);
+	earth*=1.0-wetness*(1.0-snow)*0.10;
  ALBEDO=earth;
- AO=1.0-hollow*.25;
+ AO=1.0-hollow*.23-canopy*.12;
  float material_roughness=mix(.94,.81,rock);
  material_roughness=mix(material_roughness,.87,floor_blend*(1.0-camp));
  material_roughness=clamp(material_roughness+(surface.a-.5)*.10,.76,.98);

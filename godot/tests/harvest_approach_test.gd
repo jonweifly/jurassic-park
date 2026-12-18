@@ -28,7 +28,7 @@ func harvest(w: Node, target: Vector3, label: String) -> void:
 		if w.worker.cargo > 0:
 			close_on_impact = w.worker.wood_contact(w.hero.position, target)
 			break
-	expect(w.worker.cargo == 1, label + ": gathers instead of looping")
+	expect(w.worker.cargo == w.worker.capacity(), label + ": gathers instead of looping")
 	expect(travelled <= limit, label + ": never backtracks after arrival")
 	expect(close_on_impact, label + ": hits only at trunk contact")
 	expect(w.board.body_open(w.hero.position, w.hero.body_radius), label + ": body remains outside tree collision")

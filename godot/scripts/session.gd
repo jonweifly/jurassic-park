@@ -38,6 +38,7 @@ var finale_wave := 0
 var next_dinosaur_id := 1
 var healing_spent := 0
 var boarding_progress := 0.0
+var island_run: Dictionary = {}
 var adventure: Dictionary = {}
 var outfitting: Dictionary = {}
 var profession := "explorer"
@@ -164,6 +165,7 @@ func defense_multiplier() -> float:
 
 func stage_name() -> String:
 	if phase == "evacuate": return "最终撤离"
+	if not island_run.is_empty(): return preload("res://scripts/island_run.gd").stage(self)
 	if duration - elapsed <= 180: return "救援准备"
 	if elapsed >= 720: return "危机期"
 	if elapsed >= 360: return "扩张期"

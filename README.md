@@ -2,6 +2,7 @@
 
 当前主项目位于 `godot/`，原网页原型继续保留。
 
+- [25 分钟普通单人局 · 新版体验与画面对照](docs/development/island-run-preview.md)
 - 双击 [启动游戏.command](启动游戏.command) 运行游戏。
 - [双人合作试玩：创建房间、加入、保存及重连](docs/coop-play.md)
 - 双击 [预览模型.command](预览模型.command) 查看独立模型与动作。

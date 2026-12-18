@@ -311,7 +311,7 @@ func investigate(d: Node3D, event: Dictionary) -> void:
 
 func pursue_last_known(d: Node3D) -> void:
 	var destination: Vector3 = d.get_meta("ai_last_known")
-	if world.session.mode == "hard" and d.get_meta("species") == "spitter" and d.position.distance_to(destination) <= 11.5 and has_line_of_sight(d.position, destination):
+	if (world.session.mode == "hard" or not world.session.island_run.is_empty()) and d.get_meta("species") == "spitter" and d.position.distance_to(destination) <= 11.5 and has_line_of_sight(d.position, destination):
 		d.route.clear()
 		return
 	if d.position.distance_to(destination) <= 2.5 and visible_target(d).is_empty():

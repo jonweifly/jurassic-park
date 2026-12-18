@@ -53,7 +53,7 @@ static func snapshot(w: Node) -> Dictionary:
 		if d.get_instance_id() == w.hero.target_id: target_uid = d.get_meta("save_id")
 	return {
 		"version": VERSION, "map": w.map_id, "terrain_revision": TERRAIN_REVISION, "saved_at": int(Time.get_unix_time_from_system() * 1000000),
-		"session": fields(w.session, SESSION_FIELDS + ["kills_by_species", "outfitting", "deposit_reserves"]), "survival": fields(w.session, SURVIVAL_FIELDS), "worker": fields(w.worker, WORKER_FIELDS),
+		"session": fields(w.session, SESSION_FIELDS + ["island_run", "kills_by_species", "outfitting", "deposit_reserves"]), "survival": fields(w.session, SURVIVAL_FIELDS), "worker": fields(w.worker, WORKER_FIELDS),
 		"hero": fields(w.hero, PAWN_FIELDS), "hero_visual": visual_state(w.hero), "animals": animals, "trees": stocks,
 		"explored": w.vision.explored.duplicate(), "rng_seed": w.rng.seed, "rng_state": w.rng.state,
 		"spawn_clocks": w.spawn_clocks.duplicate(true), "order": w.order, "order_target": w.order_target,
@@ -147,6 +147,7 @@ static func validate(data: Dictionary) -> String:
 			var reserve: Variant = s.deposit_reserves[id]
 			if not id is String or not reserve is int or reserve < 0 or reserve > 10000: return "存档矿区余量无效"
 	# Older version-three saves retain their total without inventing species history.
+	if not preload("res://scripts/island_run.gd").valid(s.get("island_run", {})): return "存档救援行动无效"
 	if s.kills < 0: return "存档击杀总数无效"
 	if s.has("kills_by_species"):
 		if not s.kills_by_species is Dictionary: return "存档击杀统计无效"
@@ -160,6 +161,10 @@ static func validate(data: Dictionary) -> String:
 	if data.hero.health <= 0 or data.hero.max_health <= 0 or data.animals.size() > 128: return "存档角色状态无效"
 	if not preload("res://scripts/outfitting_catalog.gd").validate(s.get("outfitting", {}), s.buildings): return "装备与野外行动存档无效"
 	if not ExpeditionCatalog.validate(s.adventure): return "探索存档状态无效"
+	var run: Dictionary = s.get("island_run", {})
+	if not run.is_empty():
+		if s.mode != "standard" or s.duration > 1500.0: return "存档救援模式无效"
+		if run.site != "" and not s.get("outfitting", {}).get("sites", {}).has(run.site): return "存档短波目标无效"
 	if data.order not in ["field", "expedition", "idle", "move", "wood", "gold", "build", "repair", "return", "waiting_dropoff", "attack", "heal"]: return "存档命令无效"
 	var catalog = load("res://scripts/catalog.gd")
 	var ids: Dictionary = {}
@@ -305,6 +310,7 @@ static func write(w: Node, automatic: bool = false) -> String:
 static func apply(w: Node, data: Dictionary) -> void:
 	# Only call on a freshly instantiated island, after validate().
 	restore_fields(w.session, data.session, SESSION_FIELDS)
+	w.session.island_run = data.session.get("island_run", {}).duplicate(true)
 	w.session.deposit_reserves = data.session.get("deposit_reserves", {}).duplicate(true)
 	w.session.outfitting = data.session.get("outfitting", {}).duplicate(true)
 	w.session.kills_by_species = data.session.get("kills_by_species", {}).duplicate(true)

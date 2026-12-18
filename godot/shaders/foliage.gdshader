@@ -14,9 +14,9 @@ void vertex() {
 	camera_pass = distance(INV_VIEW_MATRIX[3].xyz,camera_world_position) < 0.05 ? 1.0 : 0.0;
 	VERTEX = wind_vertex(VERTEX,MODEL_MATRIX,TIME);
 	foliage_position = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
-	// The previous gradient was already clamped across almost the whole crown.
-	// A deeper underside and warm upper leaf clusters reveal its actual volume.
-	height_tint = leaf_detail ? mix(.73,1.09,smoothstep(.7,5.8,VERTEX.y)) : 1.0;
+	// Botanical canopies span roughly 2.7 to 4.2 metres in mesh space.
+	// Relative height keeps the same gradation across the two forest LODs.
+	height_tint = leaf_detail ? mix(.76,1.16,smoothstep(2.55,4.27,VERTEX.y)) : 1.0;
 	canopy_top = clamp((MODEL_NORMAL_MATRIX * NORMAL).y*.5+.5,0.0,1.0);
 	leaf_variation = sin(MODEL_MATRIX[3].x*.73 + MODEL_MATRIX[3].z*.41)*.065 + sin(foliage_position.z*1.7)*.02;
 	// A second, slower world-space variation keeps nearby tree crowns from
@@ -29,7 +29,13 @@ void fragment() {
 	float canopy_light = smoothstep(.18,.82,canopy_top);
 	ALBEDO = base * vec3(.91+leaf_variation+canopy_light*.018, .98+leaf_variation+canopy_light*.026, .94+leaf_variation*.72);
 	if (leaf_detail) {
-		ALBEDO *= mix(vec3(.77,.91,.88),vec3(1.08,1.04,.86),canopy_top);
+		// Colour varies by crown rather than fragment noise. Keep dark
+		// underleaves blue-green and let the uppermost fans catch warm light.
+		float sunward = clamp(canopy_light*.56 + (height_tint-.76)*1.10 + leaf_variation*1.4,0.0,1.0);
+		ALBEDO *= mix(vec3(.66,.90,1.08),vec3(1.19,1.09,.83),sunward);
+		// Broad normals tame thin double-sided leaf cards at tactical distance.
+		vec3 up = (VIEW_MATRIX * vec4(0.0,1.0,0.0,0.0)).xyz;
+		NORMAL = normalize(mix(NORMAL,up,.23+sunward*.14));
 		vec2 leaf_uv = (fract(UV*4.0)-vec2(.06))/.88;
 		float vein = 1.0-smoothstep(.015,.05,abs(leaf_uv.y-.5));
 		float ribs = sin((leaf_uv.x-abs(leaf_uv.y-.5)*.55)*65.0);
@@ -38,6 +44,6 @@ void fragment() {
 	}
 	// A wet canopy darkens slightly and catches a restrained cool highlight.
 	ALBEDO *= 1.0-wetness*.055;
-	ROUGHNESS = mix(.92,.60,wetness*.72);
-	SPECULAR = .015 + wetness*.16;
+	ROUGHNESS = mix(.89,.53,wetness*.83);
+	SPECULAR = .045 + wetness*.19;
 }

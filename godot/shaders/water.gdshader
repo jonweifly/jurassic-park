@@ -6,8 +6,8 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 
 uniform sampler2D ground_heights : filter_linear, repeat_disable;
 uniform sampler2D visibility_map : filter_linear, repeat_disable;
-uniform vec4 shallow_color : source_color = vec4(0.23,0.36,0.29,1.0);
-uniform vec4 deep_color : source_color = vec4(0.050,0.155,0.185,1.0);
+uniform vec4 shallow_color : source_color = vec4(0.21,0.49,0.42,1.0);
+uniform vec4 deep_color : source_color = vec4(0.035,0.20,0.26,1.0);
 // Metres of water crossed before the bed stops tinting through.
 uniform float depth_color_fade = 2.10;
 // A short depth fade keeps ankle-deep crossings visible above their sandy bed.
@@ -80,17 +80,22 @@ void fragment() {
 	float rim = (1.0-smoothstep(0.0,shore_band*0.80,water_depth))*shore;
 	color = mix(color,color*vec3(0.80,0.82,0.78),rim*0.50);
 	// Broad slow patches keep large ponds from reading as one flat colour.
-	color *= 0.97+0.06*noise(water_position.xz*0.09+vec2(weather_clock*0.012));
+	color *= 0.91+0.17*noise(water_position.xz*0.09+vec2(weather_clock*0.012));
+	// Short, broken bands of reflected light track the same waves as the
+	// normals. Fade them in deep water and beneath the existing visibility mask.
+	float light_bands = smoothstep(0.59,0.77,h + slope.x*0.18)*ripple_fade;
+	float shallows = smoothstep(0.05,0.27,water_depth)*(1.0-smoothstep(0.30,1.35,water_depth));
+	color += vec3(0.12,0.15,0.11)*light_bands*(0.25+shallows);
 
 	float fresnel = pow(1.0-clamp(dot(normalize(NORMAL),normalize(-VERTEX)),0.0,1.0),3.2);
 
-	float sight = mix(0.035,1.0,texture(visibility_map,water_position.xz/256.0+vec2(.5)).r);
+	float sight = mix(0.17,1.0,texture(visibility_map,water_position.xz/256.0+vec2(.5)).r);
 	ALBEDO = color*sight;
 	ALPHA = clamp(shore*max_alpha*bed_transmission+fresnel*0.10*shore,0.0,1.0);
 	// Water meshes have no UV tangent frame. Supply a world-space wave normal
 	// transformed to view space, stable under both camera rotation and panning.
 	NORMAL = normalize((VIEW_MATRIX*vec4(-slope.x,1.0,-slope.y,0.0)).xyz);
 	ROUGHNESS = clamp(water_roughness+(1.0-gust)*0.08+h*0.025,0.0,1.0);
-	SPECULAR = 0.28*sight;
+	SPECULAR = 0.36*sight;
 	METALLIC = 0.0;
 }

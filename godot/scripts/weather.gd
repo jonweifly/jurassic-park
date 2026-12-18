@@ -90,15 +90,17 @@ func update() -> void:
 		update_splashes()
 
 func apply_lighting() -> void:
-	world.sun.light_energy *= lerpf(1.0,0.42,cloud) * lerpf(1.0,0.82,rain)
-	world.environment.ambient_light_energy *= lerpf(1.0,0.80,cloud)
+	# Cloud cover diffuses the key into a cool skylight. Keep enough fill
+	# for reading dark dinosaur silhouettes and unlit paths during a storm.
+	world.sun.light_energy *= lerpf(1.0,0.46,cloud) * lerpf(1.0,0.85,rain)
+	world.environment.ambient_light_energy *= lerpf(1.0,1.10,cloud)
 	world.environment.ambient_light_energy += flash
 	world.environment.ambient_light_color = world.environment.ambient_light_color.lerp(Color("d9efff"),flash*.72)
-	world.sun.light_color = world.sun.light_color.lerp(Color("a9bdc9"),cloud*.55+rain*.15)
+	world.sun.light_color = world.sun.light_color.lerp(Color("accfe1"),cloud*.52+rain*.18)
 	# Keep the playable camp crisp while rain gathers a low, distant mist layer.
 	# Height fog is especially useful on the sloped island: banks recede softly
 	# without washing out the survivor, buildings, or nearby dinosaurs.
-	world.environment.fog_density = lerpf(0.0007,0.0027,rain)
+	world.environment.fog_density = lerpf(0.0009,0.0025,rain)
 	world.environment.fog_height = lerpf(3.5,1.0,rain)
 	world.environment.fog_height_density = lerpf(0.010,0.042,rain)
 	world.environment.fog_sky_affect = lerpf(0.18,0.38,cloud)

@@ -26,8 +26,13 @@ void vertex() {
 	map_uv = p.xz / extent + vec2(0.5);
 }
 void fragment() {
-	float sight = texture(visibility_map, map_uv).r;
-	ALBEDO = vec3(mix(0.035, 1.0, sight));
+	// Feather the rendered fringe only. AI, the minimap and enemy visibility
+	// still query the original integer cells.
+	vec2 d = vec2(0.66 / 128.0);
+	float sight = texture(visibility_map, map_uv).r * 0.40;
+	sight += 0.15 * (texture(visibility_map, map_uv + d).r + texture(visibility_map, map_uv - d).r
+		+ texture(visibility_map, map_uv + vec2(d.x,-d.y)).r + texture(visibility_map, map_uv - vec2(d.x,-d.y)).r);
+	ALBEDO = mix(vec3(0.095, 0.17, 0.215), vec3(1.0), sight);
 	ALPHA = 1.0;
 }
 """

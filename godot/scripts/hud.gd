@@ -27,10 +27,9 @@ var start_hint: Label
 var world: Node
 var root: Control
 var resource_label: Label
+var gold_label: Label
+var power_label: Label
 var clock_label: Label
-var title_plate: PanelContainer
-var title_label: Label
-var title_status: Label
 var status_label: Label
 var selection_label: Label
 var detail_label: Label
@@ -58,6 +57,8 @@ var subtitle_label: Label
 var font: SystemFont
 var sound_panel: PanelContainer
 var settings_button: Button
+const IslandRun = preload("res://scripts/island_run.gd")
+var signal_button: Button
 var quest_box: PanelContainer
 var quest_details: VBoxContainer
 var quest_toggle: Button
@@ -109,18 +110,14 @@ func _ready() -> void:
 	root.add_theme_color_override("font_color", Color("eef0d9"))
 	root.theme = preload("res://scripts/ui_theme.gd").make(font)
 	add_child(root)
-	make_title_plate()
 	var status_line := HBoxContainer.new()
-	status_line.add_theme_constant_override("separation", 14)
-	resource_label = label("", 15, Color("e2bd70"))
-	resource_label.custom_minimum_size.x = 300
-	resource_label.size_flags_horizontal = Control.SIZE_FILL
-	resource_label.clip_text = true
-	resource_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	status_line.add_child(resource_label)
-	clock_label = label("", 13, Color("9bd0c6"))
-	clock_label.custom_minimum_size.x = 150
-	clock_label.size_flags_horizontal = Control.SIZE_FILL
+	status_line.add_theme_constant_override("separation", 9)
+	resource_label = add_counter(status_line, "木材", 55, Color("a4e2c6"))
+	gold_label = add_counter(status_line, "黄金", 55, Color("f2cd85"))
+	power_label = add_counter(status_line, "电力", 72, Color("9bd9e3"))
+	clock_label = label("", 13, Color("bdcfc6"))
+	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	status_line.add_child(clock_label)
 	var action_row := HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 4)
@@ -188,6 +185,11 @@ func _ready() -> void:
 	quest_column.add_child(objective)
 	status_label = label("", 11, Color("a6b59e"))
 	quest_column.add_child(status_label)
+	signal_button = button("")
+	compact_button(signal_button)
+	signal_button.pressed.connect(func(): outfit_panel.open(1))
+	signal_button.hide()
+	quest_column.add_child(signal_button)
 	quest_details = VBoxContainer.new()
 	quest_details.add_theme_constant_override("separation", 4)
 	quest_details.hide()
@@ -248,7 +250,7 @@ func _ready() -> void:
 	subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_plate.add_child(subtitle_label)
 	subtitle_plate.hide()
-	bottom = panel(Color(0.035, 0.075, 0.061, 0.97))
+	bottom = panel(Color("0b1d1ef7"))
 	root.add_child(bottom)
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	# Wrapped status/building text may raise the minimum height on narrow windows.
@@ -282,14 +284,14 @@ func _ready() -> void:
 	info.custom_minimum_size.x = 140
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_child(info)
-	info.add_child(label("选中单位", 11, Color("82998e")))
-	selection_label = label("幸存者", 19, Color("dbc690"))
+	info.add_child(label("当前选中", 11, Color("89b7a8")))
+	selection_label = label("幸存者", 19, Color("f6d796"))
 	info.add_child(selection_label)
 	health = ProgressBar.new()
 	health.custom_minimum_size.y = 7
 	health.show_percentage = false
 	var hp_style := StyleBoxFlat.new()
-	hp_style.bg_color = Color("8fa877")
+	hp_style.bg_color = Color("7cdab6")
 	health.add_theme_stylebox_override("fill", hp_style)
 	hp_style.set_corner_radius_all(2)
 	var hp_track := StyleBoxFlat.new()
@@ -297,7 +299,7 @@ func _ready() -> void:
 	hp_track.set_corner_radius_all(2)
 	health.add_theme_stylebox_override("background", hp_track)
 	info.add_child(health)
-	detail_label = label("", 12, Color("b4c1aa"))
+	detail_label = label("", 12, Color("d0dfd7"))
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	info.add_child(detail_label)
@@ -316,7 +318,7 @@ func _ready() -> void:
 	middle.add_child(status_line)
 	status_label.custom_minimum_size.x = 340
 	middle.add_child(status_label)
-	middle.add_child(label("营地行动", 11, Color("91aa9c")))
+	middle.add_child(label("营地行动", 11, Color("93c3b7")))
 	middle.add_child(action_row)
 	var tactics := HFlowContainer.new()
 	tactics.add_theme_constant_override("h_separation", 4)
@@ -413,7 +415,7 @@ func _ready() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = spec.description
 		var tile: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
-		tile.border_color = Color("506659")
+		tile.border_color = Color("609d89")
 		tile.border_width_left = 3
 		b.add_theme_stylebox_override("normal", tile)
 		var card := VBoxContainer.new()
@@ -437,13 +439,18 @@ func _ready() -> void:
 		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		names.add_theme_constant_override("separation", 0)
 		headline.add_child(names)
-		var shortcut := label(str(i + 1), 11, Color("e4c184"))
+		var shortcut := label(str(i + 1), 11, Color("f2cc86"))
+		shortcut.clip_text = true
 		names.add_child(shortcut)
 		build_key_labels[kind] = shortcut
-		var name_label := label(spec.name, 11, Color("e8e8d3"))
+		var name_label := label(spec.name, 12, Color("f0efe2"))
 		name_label.clip_text = true
 		names.add_child(name_label)
-		var cost := label("木%d · 金%d · 电%d" % [spec.wood, spec.gold, spec.power], 10, Color("aac1ac"))
+		var price := PackedStringArray()
+		if spec.wood > 0: price.append("%d 木" % spec.wood)
+		if spec.gold > 0: price.append("%d 金" % spec.gold)
+		if spec.power > 0: price.append("%d 电" % spec.power)
+		var cost := label("   ".join(price) if not price.is_empty() else "免费", 11, Color("bbd8ca"))
 		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cost.clip_text = true
 		card.add_child(cost)
@@ -545,21 +552,42 @@ func make_sound_panel() -> void:
 	sound_panel.hide()
 
 func make_start() -> void:
-	start_panel = panel()
+	start_panel = panel(Color("0a1b1df7"))
 	root.add_child(start_panel)
 	start_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	start_panel.offset_left = -265
-	start_panel.offset_right = 265
-	start_panel.offset_top = -300
-	start_panel.offset_bottom = 300
+	start_panel.offset_left = -500
+	start_panel.offset_right = 500
+	start_panel.offset_top = -310
+	start_panel.offset_bottom = 310
+	start_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var frame := start_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	frame.set_content_margin_all(30)
+	frame.border_color = Color("507b72")
+	var spread := HBoxContainer.new()
+	spread.add_theme_constant_override("separation", 28)
+	start_panel.add_child(spread)
+	var chart_column := VBoxContainer.new()
+	chart_column.alignment = BoxContainer.ALIGNMENT_CENTER
+	chart_column.add_theme_constant_override("separation", 10)
+	spread.add_child(chart_column)
+	chart_column.add_child(label("L O S T   I S L E     /     生 存 营 地", 13, Color("88c6b7")))
+	chart_column.add_child(label("失落岛屿", 42, Color("ffe2a0")))
+	chart_column.add_child(preload("res://scripts/island_chart.gd").new(world))
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 22)
+	chart_column.add_child(legend)
+	legend.add_child(label("●  登陆点", 14, Color("87ebce")))
+	legend.add_child(label("H  撤离点", 14, Color("f4cc84")))
+	spread.add_child(section_divider())
 	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 12)
-	start_panel.add_child(col)
-	start_title = label("进入失落岛屿", 30, Color("d8c38d"))
-	start_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spread.add_child(col)
+	start_title = label("进入失落岛屿", 26, Color("f8e3b3"))
 	col.add_child(start_title)
-	var instructions := label("建造营地，抵御恐龙，等待救援。\n直升机抵达后，5 分钟内完成撤离。", 16)
-	instructions.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var instructions := label("在林间扎营，抵御恐龙。救援抵达后，守住 H 停机坪 12 秒。", 14)
+	instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(instructions)
 	var map_row := HBoxContainer.new()
 	map_row.add_theme_constant_override("separation", 10)
@@ -570,7 +598,7 @@ func make_start() -> void:
 	map_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_select.add_theme_font_override("font", font)
 	for definition in MapCatalog.MAPS:
-		map_select.add_item("%s  ·  %s" % [definition.name, definition.subtitle])
+		map_select.add_item(definition.name)
 		map_select.set_item_metadata(map_select.item_count - 1, definition.id)
 	map_select.item_selected.connect(func(index): update_map_hint(str(map_select.get_item_metadata(index))))
 	map_row.add_child(map_select)
@@ -626,53 +654,56 @@ func make_start() -> void:
 	difficulty_select.add_item("困难")
 	difficulty_select.tooltip_text = "困难：恐龙群随时间与营地成长增强。两种难度均可自由选择时长。"
 	difficulty_column.add_child(difficulty_select)
-	col.add_child(label("时长结束后，另有 5 分钟前往 H 区撤离。", 13, Color("a6b59e")))
+	var briefing := label("", 13, Color("c6d7be"))
+	col.add_child(briefing)
+	var describe := func(_index: int):
+		briefing.text = "单人 · 加速扎营 / 随机短波 / 暴君来袭　另有 5 分钟撤离" if selected_duration() == 1500 and selected_difficulty() == "standard" else "时长结束后，另有 5 分钟前往 H 区撤离。"
+	duration_select.item_selected.connect(describe)
+	difficulty_select.item_selected.connect(describe)
+	describe.call(0)
 	standard_start_button = button("开始游戏")
+	standard_start_button.add_theme_font_size_override("font_size", 17)
+	for state in ["normal", "hover", "pressed"]:
+		var style := standard_start_button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		style.bg_color = Color({"normal":"e2bc74", "hover":"f7d692", "pressed":"c6a061"}[state])
+		style.border_color = style.bg_color.lightened(.2)
+		standard_start_button.add_theme_stylebox_override(state, style)
+	for key in ["font_color", "font_hover_color", "font_pressed_color"]:
+		standard_start_button.add_theme_color_override(key, Color("122624"))
 	standard_start_button.custom_minimum_size.y = 48
 	standard_start_button.pressed.connect(func(): start_selected_session(selected_duration(), selected_difficulty()))
 	col.add_child(standard_start_button)
+	var saves := HBoxContainer.new()
+	saves.add_theme_constant_override("separation", 8)
+	col.add_child(saves)
 	continue_button = button("继续上次游戏")
+	continue_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	continue_button.pressed.connect(world.load_game)
-	col.add_child(continue_button)
+	saves.add_child(continue_button)
 	var browse := button("选择其他存档")
 	browse.pressed.connect(request_load)
-	col.add_child(browse)
-	start_hint = label("", 13, Color("a6b59e"))
-	col.add_child(start_hint)
+	saves.add_child(browse)
+	start_hint = label("", 12, Color("a3beb7"))
+	start_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	start_hint.custom_minimum_size.x = 350
+	chart_column.add_child(start_hint)
 	add_help_settings(col)
 	load("res://scripts/coop_panel.gd").new(self,col)
 
-func make_title_plate() -> void:
-	title_plate = panel(Color(0.025, 0.055, 0.045, 0.9))
-	title_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(title_plate)
-	title_plate.anchor_left = 0.5
-	title_plate.anchor_right = 0.5
-	title_plate.anchor_top = 0.0
-	title_plate.anchor_bottom = 0.0
-	title_plate.offset_left = -180
-	title_plate.offset_right = 180
-	title_plate.offset_top = 12
-	title_plate.offset_bottom = 62
-	var column := VBoxContainer.new()
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 1)
-	title_plate.add_child(column)
-	title_label = label("失落岛屿：生存营地", 18, Color("e2bd70"))
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title_label)
-	title_status = label("LOST ISLE  /  FIELD OPERATIONS", 9, Color("91b6a8"))
-	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_status.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	title_status.add_theme_constant_override("shadow_offset_x", 1)
-	title_status.add_theme_constant_override("shadow_offset_y", 1)
-	column.add_child(title_status)
+func add_counter(line: HBoxContainer, caption: String, width: int, tint: Color) -> Label:
+	line.add_child(label(caption, 12, Color("abc6bf")))
+	var amount := label("0", 16, tint)
+	amount.clip_text = true
+	amount.custom_minimum_size.x = width
+	line.add_child(amount)
+	line.add_child(section_divider())
+	return amount
 
 func panel(color: Color = Color(0.055, 0.10, 0.082, 0.96)) -> PanelContainer:
 	var p := PanelContainer.new()
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
-	style.border_color = Color("5f765f")
+	style.border_color = Color("4a7168")
 	style.set_border_width_all(1)
 	style.border_width_top = 2
 	style.set_corner_radius_all(6)
@@ -713,10 +744,10 @@ func button(text: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("1c3429") if state == "normal" else Color("294437")
-		if state == "pressed": style.bg_color = Color("10231b")
-		if state == "disabled": style.bg_color = Color("101b16")
-		style.border_color = Color("d8b66d") if state == "hover" else Color("526b58")
+		style.bg_color = Color("1c3834") if state == "normal" else Color("2d5148")
+		if state == "pressed": style.bg_color = Color("102825")
+		if state == "disabled": style.bg_color = Color("0e1d1e")
+		style.border_color = Color("e4bf7b") if state == "hover" else Color("446b60")
 		style.set_border_width_all(1)
 		style.border_width_top = 2 if state != "pressed" else 1
 		style.set_corner_radius_all(5)
@@ -744,7 +775,7 @@ func compact_button(b: Button) -> void:
 		style.content_margin_top = 3
 		style.content_margin_bottom = 3
 		style.border_width_top = 1
-		if state == "normal": style.bg_color = Color(0.12, 0.21, 0.17, 0.66)
+		if state == "normal": style.bg_color = Color("1a3635da")
 		b.add_theme_stylebox_override(state, style)
 
 func make_pause() -> void:
@@ -821,10 +852,11 @@ func refresh(dt: float) -> void:
 		follow_button.text = "跟随" if world.camera_rig.following else "自由"
 	var s = world.session
 	settings_button.text = "设置  " + world.preferences.key_name("settings")
-	resource_label.text = "木材 %d   ·   黄金 %d   ·   电力 %d / %d" % [s.wood, s.gold, s.demand(), s.supply()]
+	resource_label.text = str(s.wood)
+	gold_label.text = str(s.gold)
+	power_label.text = "%d / %d" % [s.demand(), s.supply()]
+	power_label.self_modulate = Color(1.6, .67, .54) if s.demand() > s.supply() else Color.WHITE
 	clock_label.text = "%s  ·  %s   %02d:%02d" % ["夜" if world.night else "昼", world.weather.NAMES[world.weather.kind], int(s.elapsed) / 60, int(s.elapsed) % 60]
-	if title_status:
-		title_status.text = "LOST ISLE  /  %s  /  %s" % ["NIGHT WATCH" if world.night else "DAY WATCH", world.weather.NAMES[world.weather.kind]]
 	var left := maxi(0, int(s.duration - s.elapsed))
 	var next_step: String = world.director.objective()
 	rescue_clock.text = "救援  %02d:%02d" % [left / 60, left % 60]
@@ -844,6 +876,7 @@ func refresh(dt: float) -> void:
 	# an expanded briefing or extraction state becomes shorter again.
 	quest_box.reset_size()
 	status_label.text = "%s · %s · 击退 %d\n%s" % [s.stage_name(), world.Regions.NAMES[world.Regions.at(world.hero.position)], s.kills, "断电：防御与研究停止" if s.demand() > s.supply() else "营地供电正常"]
+	refresh_island(s)
 	var b: Dictionary = world.selected_building()
 	if b.is_empty():
 		selection_label.text = "幸存者"
@@ -865,6 +898,10 @@ func refresh(dt: float) -> void:
 			var status: String = "断电" if s.supply() < s.demand() else ("等待目标" if target == null else "攻击：" + world.Dinosaurs.spec(target.get_meta("species")).name)
 			detail_label.text = "生命 %d / %d%s\n%.1f 伤害 / %.2f 秒 · %.1f 米\n%s" % [b.hp, maximum, " · 已加固" if b.get("reinforced", false) else "", damage, Catalog.attack_interval(b), Catalog.attack_range(b), status]
 			if b.get("refit", "") in Catalog.REFITS: selection_label.text = Catalog.REFITS[b.refit].name + "塔"
+	var ratio := health.ratio
+	var bar_color := Color("ff856a") if ratio < .3 else Color("efc576") if ratio < .6 else Color("7cdab6")
+	var fill := health.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill.bg_color != bar_color: fill.bg_color = bar_color
 	priority_button.visible = not b.is_empty() and b.kind == "tower"
 	priority_button.disabled = world.paused
 	if priority_button.visible: priority_button.select(world.DefenseCombat.PRIORITIES.find(Catalog.target_priority(b)))
@@ -875,7 +912,15 @@ func refresh(dt: float) -> void:
 	for kind in build_buttons:
 		var reason: String = s.can_afford(kind)
 		build_buttons[kind].tooltip_text = Catalog.BUILDINGS[kind].description + ("\n" + reason if not reason.is_empty() else "")
-		build_buttons[kind].modulate = Color("e6cb89") if world.build_mode == kind else Color.WHITE
+		var tile: Button = build_buttons[kind]
+		var selected: bool = world.build_mode == kind
+		var available := reason.is_empty()
+		var face := tile.get_theme_stylebox("normal") as StyleBoxFlat
+		var tint := Color("e9c57e") if selected else Color("609d89") if available else Color("324c48")
+		if face.border_color != tint:
+			face.border_color = tint
+			face.bg_color = Color("4a3e26") if selected else Color("1c3834") if available else Color("0d2223")
+			tile.modulate = Color.WHITE if selected or available else Color("a8b6ba")
 	workshop_button.visible = not b.is_empty() and b.kind == "lab" and world.build_mode.is_empty()
 	workshop_button.disabled = world.paused or b.get("remaining", 1) > 0
 	research_button.disabled = b.is_empty() or b.kind != "lab" or b.remaining > 0
@@ -926,12 +971,40 @@ func refresh(dt: float) -> void:
 	if tech_panel.visible: refresh_tech()
 	minimap.queue_redraw()
 	start_panel.visible = not world.started and not load_panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible
+	# Keep containers laid out behind the modal so the first playable frame
+	# has the same hit areas and widths as subsequent frames.
+	var hud_alpha := 1.0 if world.started else 0.0
+	bottom.modulate.a = hud_alpha
+	quest_box.modulate.a = hud_alpha
 	pause_panel.visible = world.started and not outfit_panel.panel.visible and not kill_stats.panel.visible and not confirmation.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible and (world.paused or s.phase in ["won", "lost"])
 	if camera_panel: camera_panel.visible = not outfit_panel.panel.visible and not kill_stats.panel.visible and not start_panel.visible and not pause_panel.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible
 	modal_shade.visible = outfit_panel.panel.visible or kill_stats.panel.visible or confirmation.visible or start_panel.visible or pause_panel.visible or tech_panel.visible or load_panel.visible or expedition_panel.panel.visible or preferences_panel.panel.visible or guide_panel.panel.visible
 	resume_button.visible = not s.phase in ["won", "lost"]
 	pause_title.text = "成功撤离失落岛屿" if s.phase == "won" else (("幸存者已阵亡" if world.hero.health <= 0 else "未能及时撤离") if s.phase == "lost" else "营地已暂停")
 	if world.coop.ui: world.coop.ui.refresh()
+
+func refresh_island(s: RefCounted) -> void:
+	var card := IslandRun.offer(s)
+	signal_button.visible = not card.is_empty()
+	if signal_button.visible:
+		var id: String = s.island_run.site
+		var caption: String = card.name
+		if s.outfitting.sites[id].status == "carried": caption = "带物资返营"
+		elif s.island_run.accepted: caption = IslandRun.Sites.SITES[id].name
+		signal_button.text = "短波  %s  ·  %d 秒   %s" % [caption, IslandRun.remaining(s), world.preferences.key_name("journal")]
+		signal_button.tooltip_text = "点击查看探索路线。搜寻后自动返营，超时仍保留普通探索奖励。"
+		signal_button.modulate = Color("ffda96") if IslandRun.remaining(s) > 30 else Color("ff9579")
+	if s.island_run.is_empty() or s.phase != "playing" or world.spawn_clocks.is_empty(): return
+	var due: float = world.director.wave_time(world.spawn_clocks[0])
+	var seconds := maxi(0, ceili(due - s.elapsed))
+	var line := "下一波  %d 秒" % seconds
+	if s.island_run.boss: line = "准备撤离 · 确认前往 H 的路线"
+	elif seconds <= 18: line = IslandRun.next_wave(s, due).note
+	elif s.elapsed < 120: line += "   ·   施工 +35%%  %d 秒" % ceili(120.0 - s.elapsed)
+	if s.supply() < s.demand(): line = "营地断电 · 尽快恢复供电"
+	var counter := "首波准备" if s.island_run.wave == 0 else "第 %d 波" % s.island_run.wave
+	status_label.text = "%s   /   %s   ·   击退 %d\n%s" % [s.stage_name(), counter, s.kills, line]
+	status_label.add_theme_color_override("font_color", Color("ffb186") if s.supply() < s.demand() or (seconds <= 18 and not s.island_run.boss) else Color("accec0"))
 
 func toast(message: String) -> void:
 	if world.coop and world.coop.forward_notice(message): return
@@ -1175,7 +1248,7 @@ func refresh_key_hints() -> void:
 	load_button.text = "选择存档  " + keys.key_name("load")
 	controls_hint.text = "右键指令 · %s 归位\n%s 手册 · %s 设置" % [keys.key_name("center"), keys.key_name("guide"), keys.key_name("settings")]
 	controls_hint.tooltip_text = "左键使用工具/选中 · 右键移动/修理 · %s 归位 · %s 手册 · %s 设置" % [keys.key_name("center"), keys.key_name("guide"), keys.key_name("settings")]
-	start_hint.text = "左键使用工具/选中 · 右键移动/修理 · %s 跟随角色 · %s 生存手册" % [keys.key_name("center"), keys.key_name("guide")]
+	start_hint.text = "左键操作  ·  右键移动  ·  %s 归位  ·  %s 手册" % [keys.key_name("center"), keys.key_name("guide")]
 	follow_button.tooltip_text = "%s：切换跟随；镜头平移键或方向键可退出跟随" % keys.key_name("follow")
 	camera_panel.get_child(0).get_child(0).tooltip_text = "%s：回到并持续跟随角色；%s：重置镜头" % [keys.key_name("center"), keys.key_name("reset_camera")]
 	for index in [2, 3]:
@@ -1211,7 +1284,7 @@ func update_map_hint(id: String) -> void:
 	var definition := MapCatalog.definition(id)
 	if start_title: start_title.text = "进入" + str(definition.name)
 	if map_hint:
-		map_hint.text = "地图说明：" + str(definition.subtitle)
+		map_hint.text = str(definition.subtitle)
 
 func selected_duration() -> float:
 	return float(duration_select.get_selected_id()) * 60.0

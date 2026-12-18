@@ -145,7 +145,10 @@ func explore(id: String) -> String:
 	if world.session.phase != "playing": return "救援已到，请准备撤离"
 	if not data().sites.has(id): return "尚无此处坐标"
 	if data().sites[id].status != "known": return "已取得此处物资，请返营结算"
-	return travel(world.board.point(data().sites[id].cell), "explore", -1, id)
+	var error := travel(world.board.point(data().sites[id].cell), "explore", -1, id)
+	var r: Dictionary = world.session.island_run
+	if error.is_empty() and r.get("site", "") == id: r.accepted = true
+	return error
 
 func return_home() -> String:
 	var best := INF
@@ -211,7 +214,8 @@ func tick_actor(dt: float) -> void:
 			if id != "supplies" and id not in data().blueprints: data().blueprints.append(id)
 			data().sites[id].status = "completed"
 			inventory.cargo.erase(id)
-			world.hud.toast("已返营结算：" + spec.name + "；物资入库，图纸可在工坊查看。")
+			var extra := preload("res://scripts/island_run.gd").deposit(world, id)
+			world.hud.toast("已返营结算：" + spec.name + extra)
 		var refill: int = mini(3 - inventory.kits, data().reserve_kits)
 		inventory.kits += refill
 		data().reserve_kits -= refill
@@ -249,7 +253,10 @@ func tick_actor(dt: float) -> void:
 			site.status = "carried"
 			inventory.cargo.append(id)
 			world.stop_order()
-			world.hud.toast("已收好物资与资料；通过「装备 / 探索」返回帐篷结算。")
+			if world.session.island_run.get("site", "") == id and return_home().is_empty():
+				world.hud.toast("物资已收好，正在返回帐篷。可随时改道。")
+			else:
+				world.hud.toast("已收好物资与资料；通过「装备 / 探索」返回帐篷结算。")
 
 func threatened(point: Vector3) -> bool:
 	return world.dinosaurs.any(func(d): return d.health > 0 and d.position.distance_to(point) < 10)

@@ -18,6 +18,12 @@ var gear_icons := {}
 var gear_labels := {}
 var site_labels := {}
 var site_buttons := {}
+const Run = preload("res://scripts/island_run.gd")
+var broadcast: HBoxContainer
+var dispatch: Label
+var route_error := ""
+var take: Button
+var venture: Button
 var was_paused := false
 var workshop_id := -1
 
@@ -123,6 +129,19 @@ func _init(owner_hud: Node) -> void:
 	item_art["vest_empty"] = load("res://assets/ui/items/vest_empty.svg")
 	workshop.add_child(hud.label("领取后自动装备；高级款替换基础款。断电暂停制作，工坊被毁会损失待领物品。", 12, Color("9aae9d")))
 	var field := page("探索路线")
+	field.add_theme_constant_override("separation", 5)
+	broadcast = HBoxContainer.new()
+	broadcast.add_theme_constant_override("separation", 10)
+	field.add_child(broadcast)
+	dispatch = hud.label("", 13, Color("ffda91"))
+	dispatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	broadcast.add_child(dispatch)
+	take = hud.button("")
+	venture = hud.button("")
+	take.pressed.connect(choose_signal.bind(false))
+	venture.pressed.connect(choose_signal.bind(true))
+	broadcast.add_child(take)
+	broadcast.add_child(venture)
 	field.add_child(hud.label("坐标来自园区地图，现场仍有未知危险。重要物资与图纸需要带回帐篷。", 14))
 	for id in Catalog.SITES:
 		var card: PanelContainer = hud.panel(Color("152920"))
@@ -158,6 +177,29 @@ func page(title: String) -> VBoxContainer:
 	tabs.add_child(box)
 	return box
 
+func choose_signal(travel: bool) -> void:
+	var msg := Run.choose(world, travel)
+	if not msg.is_empty():
+		route_error = msg
+		return
+	close()
+
+func update_signal() -> void:
+	var s = world.session
+	var offer := Run.offer(s)
+	broadcast.visible = not offer.is_empty()
+	if not broadcast.visible: return
+	var r: Dictionary = s.island_run
+	var name: String = Catalog.SITES[r.site].name
+	dispatch.text = "%s · 剩余 %d 秒\n带回%s物资，额外%s" % [offer.name, Run.remaining(s), name, Run.bonus(offer)]
+	if not route_error.is_empty(): dispatch.text = route_error
+	take.text = offer.safe
+	take.visible = not r.accepted
+	venture.visible = not r.accepted
+	venture.text = "出发 · " + name
+	venture.disabled = not s.has_completed("tent") or s.outfitting.sites[r.site].status != "known"
+	venture.tooltip_text = "先建成帐篷，搜寻后记得在倒计时内返营。" if venture.disabled else "放弃即时补给，搜寻后自动返回帐篷。"
+
 func open(tab: int = 0) -> void:
 	if not world.started or world.session.phase not in ["playing", "evacuate"] or panel.visible: return
 	if hud.kill_stats.panel.visible: hud.kill_stats.close()
@@ -165,6 +207,7 @@ func open(tab: int = 0) -> void:
 	if hud.guide_panel.panel.visible: hud.guide_panel.close()
 	if hud.tech_panel.visible: hud.close_tech()
 	if hud.expedition_panel.panel.visible: hud.expedition_panel.close()
+	route_error = ""
 	was_paused = world.paused
 	world.paused = true
 	world.camera_rig.dragging = false
@@ -178,7 +221,7 @@ func open(tab: int = 0) -> void:
 		workshop_id = -1
 	elif workshop_select.get_item_index(workshop_id) < 0: workshop_id = workshop_select.get_item_id(0)
 	workshop_select.select(maxi(0, workshop_select.get_item_index(workshop_id)))
-	tabs.current_tab = tab
+	tabs.current_tab = 1 if not Run.offer(world.session).is_empty() else tab
 	refresh()
 	panel.show()
 
@@ -218,10 +261,11 @@ func refresh() -> void:
 		buttons[item].disabled = not error.is_empty()
 		buttons[item].tooltip_text = error if not error.is_empty() else "扣除材料开始制作；制作完成后前往工坊领取。"
 		buttons[item].text = "已装备" if Catalog.ITEMS[item].rank > 0 and state[Catalog.ITEMS[item].slot] >= Catalog.ITEMS[item].rank else ("未解锁" if not Catalog.ITEMS[item].blueprint.is_empty() and (Catalog.ITEMS[item].blueprint not in gear.data().blueprints or not world.session.technologies.has("field_equipment")) else "制作")
+	update_signal()
 	for id in site_labels:
 		var site: Dictionary = gear.data().sites.get(id, {})
 		var spec: Dictionary = Catalog.SITES[id]
 		var distance: float = world.hero.position.distance_to(world.board.point(site.cell)) if not site.is_empty() else 0.0
-		site_labels[id].text = "%s · 直线 %.0f 米\n%s\n%s" % [spec.name, distance, spec.description, {"known":"可搜寻", "carried":"已取走 · 等待返营", "completed":"已结算"}.get(site.get("status", ""), "尚无坐标")]
+		site_labels[id].text = ("◆ " if broadcast.visible and world.session.island_run.site == id else "") + "%s · 直线 %.0f 米\n%s\n%s" % [spec.name, distance, spec.description, {"known":"可搜寻", "carried":"已取走 · 等待返营", "completed":"已结算"}.get(site.get("status", ""), "尚无坐标")]
 		site_buttons[id].disabled = site.is_empty() or site.status != "known" or world.session.phase != "playing"
 	status.text = gear.brief() + "\n" + ("高级图纸已入库：" + "、".join(gear.data().blueprints.map(func(id): return Catalog.SITES[id].name)) if not gear.data().blueprints.is_empty() else "基础款就能支持第一次短途探索；也可以先完善营地防线。")

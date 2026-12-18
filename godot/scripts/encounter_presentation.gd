@@ -93,7 +93,7 @@ func _process(dt: float) -> void:
 	event_clock = maxf(0.0, event_clock - dt)
 	if previous_phase != world.session.phase:
 		previous_phase = world.session.phase
-		if world.session.phase == "evacuate": show_event("救援已抵达", "前往北侧 H 停机坪，撤离阶段仍会有恐龙接近。", Color("e9c778"))
+		if world.session.phase == "evacuate": show_event("救援已抵达", "前往地图上的 H 停机坪，撤离阶段仍会有恐龙接近。", Color("e9c778"))
 		elif world.session.phase == "won": show_event("撤离成功", "幸存者已经离开这座岛。", Color("9ed5ae"))
 		elif world.session.phase == "lost": show_event("营地失守", "回看防线、供电和撤离准备，再试一次。", Color("e58d78"))
 	if event_clock <= 0.0:

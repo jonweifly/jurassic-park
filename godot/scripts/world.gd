@@ -23,6 +23,7 @@ const Weather = preload("res://scripts/weather.gd")
 const ExtractionFeedback = preload("res://scripts/extraction_feedback.gd")
 const BuildAccess = preload("res://scripts/build_access.gd")
 const DefenseFeedback = preload("res://scripts/defense_feedback.gd")
+const ShotEffect = preload("res://scripts/shot_effect.gd")
 const DefenseCombat = preload("res://scripts/defense_combat.gd")
 const EncounterPresentation = preload("res://scripts/encounter_presentation.gd")
 const DinosaurSigns = preload("res://scripts/dinosaur_signs.gd")
@@ -109,7 +110,7 @@ var narrative: RefCounted
 var events: RefCounted = EventBus.new()
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	cinematic_art_enabled = "--cinematic-art" in OS.get_cmdline_user_args()
+	cinematic_art_enabled = "--cinematic-art" in OS.get_cmdline_user_args() or (OS.has_feature("template") and "--original-environment" not in OS.get_cmdline_user_args())
 	if persistence_enabled:
 		SaveMigration.copy_legacy_data()
 		preferences.load_file()
@@ -251,8 +252,8 @@ func make_environment() -> void:
 	environment.sky = sky
 	environment.background_mode = Environment.BG_SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("aab99a")
-	environment.ambient_light_energy = 0.42
+	environment.ambient_light_color = Color("9bc3cb")
+	environment.ambient_light_energy = 0.40
 	# Contact occlusion gives the procedural terrain and imported assets a more
 	# convincing sense of weight, especially at the close zoom levels.
 	# SSAO is available only under Forward+; GL Compatibility uses the explicit
@@ -277,9 +278,10 @@ func make_environment() -> void:
 	env.environment = environment
 	add_child(env)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-43, -32, 0)
-	sun.light_color = Color("fff0d6")
-	sun.light_energy = 0.72
+	# Cast shadows across the default diagonal view, leaving paths readable.
+	sun.rotation_degrees = Vector3(-36, -49, 0)
+	sun.light_color = Color("ffdfac")
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 115
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -290,9 +292,9 @@ func make_environment() -> void:
 	# continues to provide directional shadows and contact.
 	var fill := DirectionalLight3D.new()
 	fill.name = "JungleFillLight"
-	fill.rotation_degrees = Vector3(-28, 148, 0)
-	fill.light_color = Color("8eacb0")
-	fill.light_energy = 0.16
+	fill.rotation_degrees = Vector3(-24, 116, 0)
+	fill.light_color = Color("80bfd3")
+	fill.light_energy = 0.19
 	fill.shadow_enabled = false
 	add_child(fill)
 	camera = Camera3D.new()
@@ -993,7 +995,9 @@ func update_order(dt: float) -> void:
 				hero.visual.face(target.position - hero.position, 1)
 				hero.play_animation("attack", 0)
 				sound.play_at("shot", hero.position)
-				tracer(hero.position + Vector3.UP * 1.5, target.position + Vector3.UP, Color("e6cd8e") if outfitting.actor().rifle == 0 else Color("fff0bc"))
+				var hit_point: Vector3 = target.position + Vector3.UP * target.scale.y * 1.25
+				var shoulder := hero.position + Vector3.UP * 1.5
+				tracer(shoulder.move_toward(hit_point, minf(0.72, shoulder.distance_to(hit_point) * 0.4)), hit_point, Color("e6cd8e") if outfitting.actor().rifle == 0 else Color("fff0bc"))
 
 func update_buildings(dt: float) -> void:
 	refresh_shelters()
@@ -1028,9 +1032,14 @@ func update_buildings(dt: float) -> void:
 				if b.kind == "shelter": DefenseCombat.apply_slow(nearest)
 				dino_ai.provoke(nearest, "building", b.id, n.position)
 				dino_ai.emit_noise(n.position, 14.0 if b.kind == "tower" else 8.0, "building", b.id)
-				var shot_origin: Vector3 = scenery.TowerVisuals.fire(n, scenery.clock) if b.kind == "tower" else n.position + Vector3.UP * 2.1
-				if b.kind=="tower": coop.effect("tower",[b.id])
-				tracer(shot_origin, nearest.position + Vector3.UP * 1.2, Color("f5d087"))
+				var hit_point: Vector3 = nearest.position + Vector3.UP * nearest.scale.y * 1.25
+				if b.kind == "tower":
+					var shot_origin: Vector3 = scenery.TowerVisuals.fire(n, scenery.clock)
+					coop.effect("tower",[b.id])
+					tracer(shot_origin, hit_point, ShotEffect.BOLT)
+				else:
+					var post_x := 0.78 if n.to_local(hit_point).x >= 0 else -0.78
+					tracer(n.to_global(Vector3(post_x, 1.18, 0.02)), hit_point, ShotEffect.ELECTRIC)
 
 func spawn_dinosaur(at: Vector3 = Vector3(10000, 0, 0), species: String = "raptor", avoid_units: bool = false) -> Node3D:
 	var p := at
@@ -1130,16 +1139,16 @@ func repair_selected() -> void:
 
 func tracer(a: Vector3, b: Vector3, color: Color) -> void:
 	if coop: coop.effect("tracer",[a,b,color])
-	if a.distance_squared_to(b) < 0.000001: return
-	var n := mesh_box(Vector3(0.045, 0.045, a.distance_to(b)), color, (a + b) / 2)
-	var direction := (b - a).normalized()
-	n.look_at(b, Vector3.RIGHT if absf(direction.dot(Vector3.UP)) > 0.99 else Vector3.UP)
-	n.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	effects.append({"node": n, "remaining": 0.1})
+	if a.distance_squared_to(b) < 0.000001 or effects.size() >= 72: return
+	var shot := ShotEffect.new()
+	shot.configure(a, b, color, preferences.values.quality == 0)
+	add_child(shot)
+	effects.append({"node": shot, "remaining": shot.lifetime})
 
 func update_effects(dt: float) -> void:
 	for fx in effects.duplicate():
 		fx.remaining -= dt
+		if fx.node is ShotEffect: fx.node.animate(fx.remaining)
 		if fx.has("follow"):
 			if is_instance_valid(fx.follow) and fx.follow.health > 0:
 				fx.node.position = fx.follow.position + Vector3.UP * 0.12
@@ -1186,13 +1195,21 @@ func toggle_pause() -> void:
 	paused = not paused
 
 func start_session(duration: float, mode: String = "classic", content_seed: int = 0, profession: String = "") -> void:
+	if not session.island_run.is_empty():
+		session.island_run = {}
+		session.technologies.erase("pack_1")
+		session.harvest_level = 0
+		session.wood = 0
 	session.mode = mode
 	session.duration = duration
 	if Features.peripheral_enabled and Session.PROFESSIONS.has(profession): session.profession = profession
 	hero.speed = session.survivor_speed()
 	hero.max_health = session.survivor_max_health()
 	hero.health = hero.max_health
-	if mode == "standard": director.configure()
+	if mode == "standard":
+		director.configure()
+		if duration == 1500.0 and not coop.active and not Features.peripheral_enabled:
+			preload("res://scripts/island_run.gd").begin(session, content_seed)
 	elif mode == "hard": director.configure_hard()
 	started = true
 	paused = false
@@ -1466,11 +1483,15 @@ func clear_focus() -> void:
 func update_lighting() -> void:
 	var daylight := (cos(((session.elapsed + session.evacuation_elapsed) / Catalog.DAY_SECONDS) * TAU - 0.5) + 1.0) / 2.0
 	night = daylight < 0.3
-	sun.light_energy = lerpf(0.20, 0.94, daylight)
-	sun.light_color = Color("849bc1").lerp(Color("f4e9d5"), daylight)
-	environment.ambient_light_energy = lerpf(0.27, 0.34, daylight)
-	environment.ambient_light_color = Color("7790af").lerp(Color("aabac6"), daylight)
-	environment.fog_light_color = Color("253d50").lerp(Color("819794"), daylight)
+	# Warm shoulders on both sides of noon. The moon remains directional
+	# through the night so the silhouettes don't flatten into ambient light.
+	var day := smoothstep(0.17, 0.92, daylight)
+	var twilight := smoothstep(0.14, 0.47, daylight) * (1.0 - smoothstep(0.47, 0.92, daylight))
+	sun.light_energy = lerpf(0.37, 1.16, day) + 0.12 * twilight
+	sun.light_color = Color("91c4ff").lerp(Color("ffe2b6"), day).lerp(Color("ffae70"), twilight)
+	environment.ambient_light_energy = lerpf(0.34, 0.40, day)
+	environment.ambient_light_color = Color("749bce").lerp(Color("9bc3cb"), day)
+	environment.fog_light_color = Color("254260").lerp(Color("93b4af"), day).lerp(Color("c69b89"), twilight * 0.44)
 	if weather:
 		weather.update()
 		weather.apply_lighting()

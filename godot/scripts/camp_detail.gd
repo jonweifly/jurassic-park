@@ -7,6 +7,10 @@ const END_GRAIN := Color("ac8958")
 const IRON := Color("344942")
 const STONE := Color("62685b")
 const CANVAS := Color("a4925e")
+const SIGNAL := Color("da632e")
+const IVORY := Color("f5dfac")
+const SAFETY := Color("eab341")
+const ENAMEL := Color("25868a")
 static var mesh_cache := {}
 static var surface_material: StandardMaterial3D
 static var smoke_mesh: QuadMesh
@@ -17,7 +21,7 @@ static func prepare(scenery: RefCounted, building: Node3D, kind: String) -> void
 	detail.name = "CampDetail"
 	building.add_child(detail)
 	var key := "lab" if kind == "laboratory" else kind
-	attach(detail, "Structure", cached_structure(key))
+	attach(detail, "Structure", cached_structure(kind))
 	# A single cached surface adds readable craftsmanship close to the camp.
 	# Far views and low quality keep the existing structural silhouette.
 	var joinery := attach(detail, "Joinery", cached_joinery(key))
@@ -93,6 +97,8 @@ static func prepare(scenery: RefCounted, building: Node3D, kind: String) -> void
 	if kind in ["tent", "tower", "lab", "laboratory"]:
 		add_lamp(detail, Vector3(.70, 1.33 if kind == "tent" else (1.45 if kind == "tower" else 1.57), .65))
 		add_damage_smoke(detail, 1.55 if kind != "tower" else 2.0)
+		if kind == "laboratory":
+			detail.get_node("LampLight").light_color = Color("72dadc")
 	scenery.world.vision.shade(detail)
 
 static func update(scenery: RefCounted, building: Node3D, data: Dictionary) -> void:
@@ -113,6 +119,7 @@ static func update(scenery: RefCounted, building: Node3D, data: Dictionary) -> v
 		if int(detail.get_meta("lamp_state", -1)) != status:
 			var material: StandardMaterial3D = light.material_override
 			material.albedo_color = [Color("333e36"), Color("edb764"), Color("e57543")][status]
+			if data.kind == "laboratory" and status == 1: material.albedo_color = Color("89f5eb")
 			material.emission = material.albedo_color
 			material.emission_energy_multiplier = 0.75 if status > 0 else 0.0
 			detail.set_meta("lamp_state", status)
@@ -179,6 +186,13 @@ static func cached_structure(kind: String) -> ArrayMesh:
 	var geometry := begin_mesh()
 	match kind:
 		"tent":
+			# A rescue-orange fly follows both slopes. Keep the entry and the
+			# lamp exposed, and preserve the old canvas between the two panels.
+			for side in [-1.0, 1.0]:
+				for z in [-0.55, 0.55]:
+					var slope := Basis(Vector3.BACK, side * -0.992)
+					box(geometry, Vector3(1.54, .026, .34), Vector3(side * .47, 1.19, z), SIGNAL, slope)
+					box(geometry, Vector3(1.54, .029, .057), Vector3(side * .47, 1.19, z + signf(z) * .13), IVORY, slope)
 			# Thick end frames and ridge make the silhouette legible from the RTS camera.
 			for z in [-.82, .82]:
 				for x in [-.87, .87]:
@@ -204,11 +218,19 @@ static func cached_structure(kind: String) -> ArrayMesh:
 				box(geometry, Vector3(.22, .19, .64), Vector3(x, .08, -.28), STONE)
 				beam(geometry, Vector3(x, .20, -.69), Vector3(x * .88, 1.15, -.33), .08, END_GRAIN)
 			beam(geometry, Vector3(-.80, 1.76, -.33), Vector3(.80, 1.76, -.33), .17, WOOD)
+			box(geometry, Vector3(1.02, .045, .24), Vector3(0, 1.855, -.33), SAFETY)
+			for i in range(-1, 2):
+				box(geometry, Vector3(.11, .018, .245), Vector3(i * .29, 1.885, -.33), IRON, Basis(Vector3.UP, .45))
 			for x in [-.61, .61]: box(geometry, Vector3(.12, .23, .23), Vector3(x, 1.75, -.33), IRON)
 			# Excavation retaining beams frame the exposed ribs, without hiding the fossil.
 			for x in [-.9, .9]: box(geometry, Vector3(.10, .18, 1.6), Vector3(x, .10, 0), END_GRAIN)
 			box(geometry, Vector3(1.7, .18, .10), Vector3(0, .10, -.8), WOOD)
 		"tower":
+			# Protective corner plates frame the rotating ballista from above.
+			for x in [-.71, .71]:
+				for z in [-.64, .64]:
+					box(geometry, Vector3(.20, .045, .28), Vector3(x, 1.84, z), SIGNAL)
+					box(geometry, Vector3(.11, .022, .05), Vector3(x, 1.87, z), IVORY)
 			for x in [-.58, .58]:
 				for z in [-.58, .58]:
 					beam(geometry, Vector3(x, .17, z), Vector3(x * .85, 1.74, z * .85), .13, WOOD)
@@ -218,7 +240,14 @@ static func cached_structure(kind: String) -> ArrayMesh:
 			box(geometry, Vector3(1.62, .15, .14), Vector3(0, 1.71, .69), WOOD)
 			box(geometry, Vector3(1.62, .15, .14), Vector3(0, 1.71, -.69), WOOD)
 			beam(geometry, Vector3(.52, 1.5, .50), Vector3(.70, 1.61, .65), .055, IRON)
-		"lab":
+		"lab", "laboratory":
+			if kind == "laboratory":
+				# A raised turquoise equipment housing with a glazed grid.
+				box(geometry, Vector3(1.72, .12, .66), Vector3(0, 1.92, .48), ENAMEL)
+				for i in range(-2, 3):
+					box(geometry, Vector3(.26, .035, .44), Vector3(.32 * i, 1.99, .48), Color("72babc"))
+					box(geometry, Vector3(.26, .02, .06), Vector3(.32 * i, 2.01, .48), IVORY)
+				for x in [-.83, .83]: box(geometry, Vector3(.11, .92, .13), Vector3(x, 1.38, .78), ENAMEL)
 			# Roof ventilation and shaded window hoods are functional, large shapes.
 			box(geometry, Vector3(.72, .12, .72), Vector3(-.49, 1.83, -.32), IRON)
 			for x in [-.78, -.20]:
@@ -229,6 +258,14 @@ static func cached_structure(kind: String) -> ArrayMesh:
 			for x in [-.57, .57]: box(geometry, Vector3(.49, .10, .28), Vector3(x, 1.51, .85), WOOD)
 			for x in [-.82, .82]: box(geometry, Vector3(.15, 1.48, .16), Vector3(x, 1.01, -.78), WOOD)
 		"generator":
+			# Enamel cowling and a white lightning bolt point out the power
+			# source even when the little side instruments face away.
+			box(geometry, Vector3(.78, .11, .73), Vector3(0, 1.18, 0), SAFETY)
+			box(geometry, Vector3(.56, .02, .62), Vector3(0, 1.24, 0), IRON)
+			var stripe := Basis(Vector3.UP, -.48)
+			for side in [-1.0, 1.0]:
+				box(geometry, Vector3(.115, .015, .34), Vector3(-side * .042, 1.26, side * .127), IVORY, stripe)
+			box(geometry, Vector3(.32, .015, .09), Vector3(0, 1.261, 0), IVORY)
 			# A service frame and capped exhaust make the imported machine read at a distance.
 			for x in [-.72, .72]: beam(geometry, Vector3(x, .08, -.63), Vector3(x, 1.12, -.63), .07, IRON)
 			beam(geometry, Vector3(-.72, 1.12, -.63), Vector3(.72, 1.12, -.63), .07, IRON)
@@ -239,6 +276,8 @@ static func cached_structure(kind: String) -> ArrayMesh:
 			# The gate's center belongs to the moving leaf, so keep fixed accents on its posts.
 			var post_positions := [-.78, .78] if kind == "gate" else [-.78, 0.0, .78]
 			for x in post_positions:
+				box(geometry, Vector3(.23, .26, .26), Vector3(x, 1.50, .015), SIGNAL if kind == "gate" else SAFETY)
+				box(geometry, Vector3(.24, .075, .27), Vector3(x, 1.49, .015), IRON)
 				box(geometry, Vector3(.12, .16, .12), Vector3(x, 1.13, .02), IRON)
 				tube(geometry, Vector3(x, 1.19, -.04), Vector3(x, 1.19, .10), .035, STONE)
 	var mesh := finish_mesh(geometry)
@@ -354,12 +393,12 @@ static func add_power_beacon(parent: Node3D, at: Vector3) -> void:
 	var beacon := MeshInstance3D.new()
 	beacon.name = "PowerBeacon" if not parent.has_node("PowerBeacon") else "PowerBeacon_%d" % parent.get_child_count()
 	var mesh := SphereMesh.new()
-	mesh.radius = .065
-	mesh.height = .13
+	mesh.radius = .096
+	mesh.height = .19
 	mesh.radial_segments = 8
 	mesh.rings = 4
 	beacon.mesh = mesh
-	beacon.position = at
+	beacon.position = at + Vector3.BACK * .14
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = Color("7ac9ed")

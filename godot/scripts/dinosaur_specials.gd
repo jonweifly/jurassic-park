@@ -7,7 +7,7 @@ func _init(_owner_ai: RefCounted, owner_world: Node) -> void:
 	world = owner_world
 
 func begin(d: Node3D, target: Vector3, kind: String, id: int) -> bool:
-	if world.session.mode != "hard": return false
+	if world.session.mode != "hard" and world.session.island_run.is_empty(): return false
 	var species: String = d.get_meta("species", "")
 	var special: String = {"spitter": "acid", "elite_raptor": "pounce", "alpha_trex": "stomp"}.get(species, "")
 	if special.is_empty(): return false

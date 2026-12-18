@@ -3,14 +3,47 @@ extends Node3D
 ## head / jaw accents follow its existing bones and share two cached surfaces.
 const MAX_DISTANCE := 42.0
 const MAX_ORTHOGRAPHIC_SIZE := 35.0
+const Hide = preload("res://shaders/animal_hide.gdshader")
+# Skin, dorsal scales and band count. Warm predators stay legible among cool
+# leaves, with slate and jade reserved for the two specialist species.
+const PELTS := {
+	"small_raptor": [Color("b49657"), Color("f4d890"), 7.0],
+	"raptor": [Color("a56536"), Color("efb05a"), 5.0],
+	"young_trex": [Color("a45439"), Color("f1ab70"), 4.0],
+	"trex": [Color("8e5332"), Color("df8133"), 3.0],
+	"spitter": [Color("218879"), Color("bad95a"), 5.0],
+	"elite_raptor": [Color("435e76"), Color("c8e6e1"), 6.0],
+	"alpha_trex": [Color("583638"), Color("ed5837"), 3.0],
+}
+static var hide_cache := {}
 static var mesh_cache: Dictionary = {}
 var quality_owner: Node
 var clock := 0.0
 
+static func dress_body(rig: Skeleton3D, kind: String) -> void:
+	if not PELTS.has(kind): return
+	for body: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		if not body.skin or body.mesh.get_surface_count() != 1: continue
+		if not hide_cache.has(kind):
+			var source := body.get_active_material(0) as StandardMaterial3D
+			if not source or not source.albedo_texture: continue
+			var hide := ShaderMaterial.new()
+			hide.shader = Hide
+			hide.set_shader_parameter("hide_albedo", source.albedo_texture)
+			hide.set_shader_parameter("hide_normal", source.normal_texture)
+			hide.set_shader_parameter("hide_roughness", source.roughness_texture)
+			hide.set_shader_parameter("hide_color", PELTS[kind][0])
+			hide.set_shader_parameter("crest_color", PELTS[kind][1])
+			hide.set_shader_parameter("bars", PELTS[kind][2])
+			hide_cache[kind] = hide
+		body.material_override = hide_cache[kind]
+
 static func attach(visual: Node, rig: Skeleton3D, kind: String) -> Node3D:
 	if rig.find_bone("head") < 0 or rig.find_bone("jaw") < 0: return null
+	dress_body(rig, kind)
 	var jaw_pose = load("res://scripts/dinosaur_jaw_pose.gd").new()
 	jaw_pose.name = "AnatomicalJawOpening"
+	jaw_pose.actor = visual.get_parent()
 	rig.add_child(jaw_pose)
 	var detail = load("res://scripts/dinosaur_detail.gd").new()
 	detail.name = "DinosaurCloseDetail"
