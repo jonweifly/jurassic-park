@@ -20,16 +20,16 @@ cases.extend(['core_focus', 'core_focus_input'])
 cases.append('art_direction')
 cases.append('hud_layout')
 cases.append('hard_difficulty')
-cases.append('island_run')
+cases.extend(['island_run', 'airlift_sites', 'airlift', 'airlift_visual', 'airlift_input'])
 cases.append('dinosaur_roster')
 cases.extend(['defense_tactics', 'defense_input'])
 cases.extend(['kill_stats', 'kill_stats_input'])
 cases.extend(['tower_upgrade', 'tower_upgrade_input'])
 cases.extend(['barrier_rotation', 'barrier_rotation_input', 'ground_surfaces'])
-cases.append('water_surface')
+cases.extend(['water_surface', 'biomes'])
 cases.extend(['coop_rules', 'coop_input'])
 cases.append('tent_shelter')
-cases.extend(['survivor_motion', 'camp_detail', 'immersion'])
+cases.extend(['survivor_motion', 'survivor_reactions', 'camp_detail', 'immersion'])
 cases.append('motion_camera_regression')
 cases.append('survivor_narrative')
 cases.extend(['outfitting', 'outfitting_input'])
@@ -39,11 +39,12 @@ cases.append('crowd_world')
 cases.extend(['route_recovery', 'field_engineering', 'forest_patrol', 'harvest_approach', 'interaction_target'])
 if args.full_session:
     cases.extend(['full_session', 'varied_session'])
+audio_cases = ['audio', 'environment_audio', 'airlift_audio', 'soundscape']
 if args.audio:
-    cases.extend(['audio', 'environment_audio'])
+    cases.extend(audio_cases)
 if args.only:
     chosen = args.only.split(',')
-    known = set(cases + ['full_session', 'varied_session', 'audio', 'environment_audio'])
+    known = set(cases + ['full_session', 'varied_session'] + audio_cases)
     if not set(chosen) <= known:
         parser.error('Unknown regression name')
     cases = chosen
@@ -53,9 +54,10 @@ for case in cases:
     # This case drives synthetic UI events and intentionally runs headless;
     # the macOS compatibility renderer emits a shutdown-only diagnostic for
     # the same two-world fixture when a display is attached.
-    if case not in ['audio', 'environment_audio', 'pointer_input', 'preferences_input', 'demolition_input', 'camp_flow_input', 'display_input', 'core_focus_input', 'defense_input', 'kill_stats_input', 'tower_upgrade_input', 'barrier_rotation_input', 'coop_input', 'outfitting_input']:
+    if case not in audio_cases + ['airlift_input', 'pointer_input', 'preferences_input', 'demolition_input', 'camp_flow_input', 'display_input', 'core_focus_input', 'defense_input', 'kill_stats_input', 'tower_upgrade_input', 'barrier_rotation_input', 'coop_input', 'outfitting_input']:
         cmd.append('--headless')
     cmd += ['--script', f'res://tests/{case}_test.gd']
+    if case in ('airlift_input', 'soundscape'): cmd += ['--', '--cinematic-art']
     try:
         run = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=900 if case in ['full_session', 'varied_session'] else 180)
         log = run.stdout + run.stderr

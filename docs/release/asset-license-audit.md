@@ -10,7 +10,8 @@
 | 角色、恐龙、树木、建筑模型 | `art/source/*.blend`、`art/scripts/build_assets.py`、`art/scripts/build_dinosaur_roster.py` 和 `art/asset-manifest.json`；运行时为 `godot/assets/models/*.glb` | 仓库记录为项目内生成；逐个确认所有模型、动作和参考图由项目作者制作或有商用授权，保留作者声明。不能仅凭脚本存在推定权利完整 |
 | 材质与纹理 | `art/textures/`、`art/scripts/build_assets.py`、`art/scripts/build_dinosaur_surface.py`、`art/scripts/generate_environment_media.py`；运行时在 `godot/assets/materials/` | 生成链路为本地程序化制作；对新加入的贴图逐项比对来源，记录外部输入或素材包许可证 |
 | 恐龙叫声 | `art/audio/CREDITS.md`、`art/audio/sources/licenses.json`、`art/scripts/build_dinosaur_audio.py` | 两份 CaveboyTup 源音频页面在 2026-10-03 仍标注 CC0，仓库 MP3 哈希与授权清单一致；随包附来源信息。后续新增音效须单独登记 |
-| 其他音效和环境声 | `godot/tools/generate_audio.py`、`art/scripts/generate_environment_media.py`；运行时 `godot/assets/audio/*.wav` | 项目内合成；`godot/assets/audio/README.md` 已区分它们与 CC0 叫声；新音效须登记来源 |
+| 鞋底、林声 | `art/audio/sources/footsteps/README.md`、`art/audio/forest/README.md` | HaelDB 鞋底与四段 Freesound 实录按 CC0 1.0 使用，作者与来源随包列入第三方许可 |
+| 其他音效和环境声 | `godot/assets/audio/README.md` 记录各生成脚本 | 呼吸与嘶声沿用 CaveboyTup 的 CC0 录音。水岸、营地与地面冲击为项目生成的拟音 |
 | UI 图标与网页原型 SVG | `godot/assets/ui/`、`godot/assets/cursors/`、`godot/assets/interaction_icons/`、`assets/*.svg` | 需逐图确认作者、生成过程和是否借用了第三方图标/角色造型；网页原型不进入 Godot 导出包 |
 | 字体 | Godot HUD 使用 `SystemFont` 系统回退（苹方、微软雅黑、Noto Sans CJK）；没有打包字体文件 | 无字体再分发；跨平台中文缺字和商店图所用字体仍须在目标系统上核查 |
 | 引擎与第三方工具 | Godot 4.4.1、Blender、Vite；仅 Godot 运行时随正式包分发 | 发布时附引擎许可证及第三方 notices；确认所用导出模板版本与引擎版本一致 |

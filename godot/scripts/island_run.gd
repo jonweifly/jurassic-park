@@ -1,5 +1,6 @@
 extends RefCounted
 ## Short solo game. Everything affecting a replay lives in the optional save payload.
+const Airlift = preload("res://scripts/airlift_plan.gd")
 const Sites = preload("res://scripts/outfitting_catalog.gd")
 const TIMES := [175.0, 485.0, 850.0]
 const WINDOW := 165.0
@@ -24,7 +25,7 @@ static func begin(s: RefCounted, seed_value: int) -> void:
 		order[i] = order[j]
 		order[j] = temp
 	s.island_run = {"seed":seed_value, "cards":order, "event":0, "site":"", "accepted":false,
-		"wave":0, "boss":false}
+		"wave":0, "boss":false, "airlift":Airlift.initial()}
 
 static func valid(run: Variant) -> bool:
 	if not run is Dictionary: return false
@@ -35,6 +36,7 @@ static func valid(run: Variant) -> bool:
 		if not run.cards[i] is int or not run.cards.has(i): return false
 	if not run.get("boss") is bool or not run.get("accepted") is bool: return false
 	if not run.get("event") is int or run.event < 0 or run.event > TIMES.size(): return false
+	if run.has("airlift") and not Airlift.valid(run.airlift, run.event): return false
 	if run.get("site") == "": return not run.accepted
 	return run.event < TIMES.size() and Sites.SITES.has(run.get("site"))
 
@@ -100,6 +102,9 @@ static func deposit(w: Node, id: String) -> String:
 	end_offer(r)
 	s.wood += card.extra_wood
 	s.gold += card.extra_gold
+	if r.has("airlift"):
+		r.airlift.recovered += 1
+		return " · %s · 诱敌时长 +%d 秒" % [bonus(card), Airlift.RECOVERY_SECONDS]
 	return " · " + bonus(card)
 
 static func bonus(card: Dictionary) -> String:

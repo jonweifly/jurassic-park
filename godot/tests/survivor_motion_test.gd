@@ -23,6 +23,7 @@ func make_pawn() -> Node3D:
 	return pawn
 
 func run() -> void:
+	check_stride()
 	var pawn := make_pawn()
 	var raw := make_pawn()
 	var contact: RefCounted = pawn.visual.contact
@@ -78,3 +79,33 @@ func run() -> void:
 	raw.free()
 	print("SURVIVOR MOTION: ", checks, " checks, ", failures, " failures")
 	quit(0 if failures == 0 else 1)
+
+func check_stride() -> void:
+	for hz in [30, 60, 120]:
+		var pawn := make_pawn()
+		var c: RefCounted = pawn.visual.contact
+		var dt: float = 1.0 / hz
+		pawn.speed = 5.6
+		pawn.route = PackedVector3Array([Vector3(0, 0, 16)])
+		var previous := {}
+		var distance := 0.0
+		var count := 0
+		for frame in 2 * hz:
+			pawn.advance(dt)
+			for side in ["L", "R"]:
+				var foot: Vector3 = c.skeleton.to_global(c.pose("foot" + side).origin)
+				if frame > hz / 2 and foot.y < .171 and previous[side].y < .171:
+					distance += Vector2(foot.x - previous[side].x, foot.z - previous[side].z).length()
+					count += 1
+				previous[side] = foot
+		expect(count > hz * .60 and distance / maxf(.001,count * dt) < .6, "Planted foot has sustained contact with limited horizontal drift at %d Hz" % hz)
+		pawn.route.clear()
+		var stop := pawn.position
+		for frame in hz / 2: pawn.advance(dt)
+		expect(stop == pawn.position and absf(c.pose("footL").origin.z) < .03, "The recovery step stops at the commanded point")
+		pawn.swing = 1
+		pawn.advance(dt)
+		var v: Node = pawn.visual
+		var stock: Transform3D = c.pose("handR") * v.rifle_grip.transform * v.rifle.transform
+		expect(stock.basis.z.dot(Vector3.BACK) > .97 and c.pose("handL").origin.distance_to(stock * Vector3(-.045,-.024,.152)) < .095, "Both hands align with the forward barrel")
+		pawn.free()

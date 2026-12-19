@@ -94,7 +94,7 @@ func execute() -> void:
 			world.selected_id = action.id
 			world.research()
 		"tech": hud.open_tech()
-		"evacuate": world.command(world.extraction)
+		"evacuate": world.go_to_extraction()
 
 func close() -> void:
 	panel.hide()

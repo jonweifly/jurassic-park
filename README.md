@@ -2,7 +2,12 @@
 
 当前主项目位于 `godot/`，原网页原型继续保留。
 
-- [25 分钟普通单人局 · 新版体验与画面对照](docs/development/island-run-preview.md)
+- [听见雨林 · 脚步、林声与恐龙逼近的同步试听](docs/development/soundscape-preview.md)
+- [幸存者近景 · 造型、遇险与撤离动作](docs/development/survivor-states-preview.md)
+- [幸存者动作 · 起跑、转向、搬运与持枪对照](docs/development/stride-preview.md)
+- [西岸、雨林与河谷 · 六组同镜头对比与试玩](docs/development/biomes-preview.md)
+- [突围演练 · 60 秒后救援与 25 分钟局撤离玩法](docs/development/airlift-preview.md)
+- [25 分钟普通单人局 · 开局、波次与雨林画面对照](docs/development/island-run-preview.md)
 - 双击 [启动游戏.command](启动游戏.command) 运行游戏。
 - [双人合作试玩：创建房间、加入、保存及重连](docs/coop-play.md)
 - 双击 [预览模型.command](预览模型.command) 查看独立模型与动作。

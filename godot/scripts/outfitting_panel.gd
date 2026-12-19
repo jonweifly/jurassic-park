@@ -192,6 +192,7 @@ func update_signal() -> void:
 	var r: Dictionary = s.island_run
 	var name: String = Catalog.SITES[r.site].name
 	dispatch.text = "%s · 剩余 %d 秒\n带回%s物资，额外%s" % [offer.name, Run.remaining(s), name, Run.bonus(offer)]
+	if r.has("airlift"): dispatch.text += "\n限时返营可延长撤离诱敌 %d 秒" % Run.Airlift.RECOVERY_SECONDS
 	if not route_error.is_empty(): dispatch.text = route_error
 	take.text = offer.safe
 	take.visible = not r.accepted

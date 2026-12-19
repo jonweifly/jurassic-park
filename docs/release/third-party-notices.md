@@ -32,3 +32,15 @@ Official license: https://godotengine.org/license/
 Two CaveboyTup source recordings are marked CC0 1.0. Source URLs, hashes and
 adaptation details are in the bundled `恐龙音效来源.md` and repository
 `art/audio/sources/licenses.json`.
+
+## Boots and field recordings
+
+HaelDB's [Footsteps Leather, Cloth, Armor](https://opengameart.org/content/footsteps-leather-cloth-armor)
+provided the cloth and leather contacts. The daytime mix uses
+[felix.blume](https://freesound.org/people/felix.blume/sounds/676675/) and
+[coalcon](https://freesound.org/people/coalcon/sounds/636072/). The night mix uses
+[aurelien.leveque](https://freesound.org/people/aurelien.leveque/sounds/417532/) and
+[mycompasstv](https://freesound.org/people/mycompasstv/sounds/462889/).
+All five works are used under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The repository documents edits and source excerpts under `art/audio/sources/footsteps`
+and `art/audio/forest`.

@@ -35,12 +35,16 @@ func _ready() -> void:
 	add_child(banner)
 	event_title = Label.new()
 	event_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event_title.add_theme_constant_override("outline_size", 6)
+	event_title.add_theme_color_override("font_outline_color", Color("081919e8"))
 	event_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	event_title.add_theme_font_size_override("font_size", 26)
 	event_title.add_theme_color_override("font_color", event_color)
 	add_child(event_title)
 	event_detail = Label.new()
 	event_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	event_detail.add_theme_constant_override("outline_size", 5)
+	event_detail.add_theme_color_override("font_outline_color", Color("081919ef"))
 	event_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	event_detail.add_theme_font_size_override("font_size", 14)
 	event_detail.add_theme_color_override("font_color", Color("d8e1cf"))

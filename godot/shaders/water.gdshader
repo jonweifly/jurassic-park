@@ -17,6 +17,7 @@ uniform float weather_clock = 0.0;
 uniform float wind_power = 0.16;
 uniform float ripple_normal_scale = 0.34;
 uniform float water_roughness = 0.52;
+uniform bool island_biomes = false;
 
 varying vec3 water_position;
 
@@ -86,12 +87,31 @@ void fragment() {
 	float light_bands = smoothstep(0.59,0.77,h + slope.x*0.18)*ripple_fade;
 	float shallows = smoothstep(0.05,0.27,water_depth)*(1.0-smoothstep(0.30,1.35,water_depth));
 	color += vec3(0.12,0.15,0.11)*light_bands*(0.25+shallows);
+	if (island_biomes) {
+		float sea = 1.0-smoothstep(.65,1.42,water_position.y);
+		float wave = h*.15 + sin(t*1.28+p.x*.35+p.y*.41)*.064;
+		float froth = 1.0-smoothstep(.012,.065,abs(water_depth-.30-wave));
+		froth += .60*(1.0-smoothstep(.015,.07,abs(water_depth-.66-wave*1.55)));
+		float breaks = smoothstep(.28,.71,h + .12*sin(p.y*3.8+t*.35));
+		vec3 lagoon = mix(vec3(.045,.46,.41),vec3(.013,.112,.21),smoothstep(.26,2.75,water_depth));
+		lagoon += vec3(.38,.46,.36)*froth*breaks*ripple_fade;
+		vec3 channel = mix(vec3(.08,.28,.205),vec3(.018,.13,.145),smoothstep(.08,.55,water_depth));
+		float stroke = noise(vec2(p.x*3.9,p.y*13.0-t*.72)+slope*2.8);
+		float glint = smoothstep(.76,.94,stroke)*smoothstep(.34,.71,h)*ripple_fade;
+		color = mix(color,mix(channel,lagoon,sea),.81);
+		color += vec3(.24,.29,.23)*(glint+.17*light_bands);
+		bed_transmission = mix(bed_transmission,max(bed_transmission,.78),smoothstep(.07,.35,water_depth));
+	}
 
 	float fresnel = pow(1.0-clamp(dot(normalize(NORMAL),normalize(-VERTEX)),0.0,1.0),3.2);
 
 	float sight = mix(0.17,1.0,texture(visibility_map,water_position.xz/256.0+vec2(.5)).r);
 	ALBEDO = color*sight;
 	ALPHA = clamp(shore*max_alpha*bed_transmission+fresnel*0.10*shore,0.0,1.0);
+	if (island_biomes) {
+		// Fade out the terrain contribution before the visual-only ocean apron.
+		ALPHA = mix(ALPHA,1.0,smoothstep(123.0,127.8,max(abs(water_position.x),abs(water_position.z))));
+	}
 	// Water meshes have no UV tangent frame. Supply a world-space wave normal
 	// transformed to view space, stable under both camera rotation and panning.
 	NORMAL = normalize((VIEW_MATRIX*vec4(-slope.x,1.0,-slope.y,0.0)).xyz);

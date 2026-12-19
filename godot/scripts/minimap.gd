@@ -1,4 +1,5 @@
 extends Control
+const Airlift = preload("res://scripts/airlift_plan.gd")
 const Board = preload("res://scripts/board.gd")
 const Features = preload("res://scripts/feature_policy.gd")
 const EXTENT = Board.SIDE * Board.CELL
@@ -49,10 +50,26 @@ func _draw() -> void:
 		var color := Color("8ba88b") if site.status == "completed" else Color("efd17f")
 		draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5, 5)), color, false, 1.2)
 		if world.session.adventure.get("tracked", "") == id: draw_circle(at, 5.5, Color("fff0b2"), false, 1)
+	var s = world.session
+	if Airlift.resolved(s):
+		var path := PackedVector2Array([project(world.hero.position)])
+		for point in world.extraction_feedback.route_preview: path.append(project(point))
+		if path.size() > 1: draw_polyline(path, Color("ffd184c0"), 1.3, true)
+		if Airlift.active(s):
+			var alarm := project(world.board.point(Airlift.generator(s).cell))
+			draw_circle(alarm, 5 + fmod(s.game_time(), 1.5) * 5, Color("ff9964"), false, 1.5, true)
+		var h := project(world.extraction)
+		draw_circle(h, 7, Color("102522"))
+		draw_circle(h, 7, Color("ffda90"), false, 1.2, true)
+		draw_string(ThemeDB.fallback_font, h + Vector2(-4, 4), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("ffda90"))
+	elif s.island_run.has("airlift"):
+		for site in Airlift.Sites.SITES:
+			draw_circle(project(world.board.point(site.cell)), 3.5, Color("d6b476a8"), false, 1.0, true)
+	else:
+		draw_circle(project(world.extraction), 4.0, Color("c4ac6b"), false, 1.5)
 	draw_circle(project(world.hero.position), 3.5, Color("c7f4d6"))
 	for survivor in world.survivors():
 		if survivor != world.hero: draw_circle(project(survivor.position),3.5,Color("83c9f1"))
-	draw_circle(project(world.extraction), 4.0, Color("c4ac6b"), false, 1.5)
 	var corners := PackedVector2Array()
 	var viewport_size: Vector2 = world.get_viewport().get_visible_rect().size
 	var plane := Plane(Vector3.UP, world.camera_rig.focus.y)

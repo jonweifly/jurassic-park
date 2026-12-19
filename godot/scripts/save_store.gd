@@ -192,6 +192,10 @@ static func validate(data: Dictionary) -> String:
 				if b.has("refit") and catalog.REFITS.has(b.refit): maximum += catalog.REFITS[b.refit][resource]
 				if b.get("reinforced", false): maximum += catalog.TOWER_REINFORCEMENT[resource]
 				if not b[key] is int or b[key] < 0 or b[key] > maximum: return "存档建筑投入无效"
+	if run.has("airlift"):
+		var source_id: int = run.airlift.generator
+		if source_id > 0 and not s.buildings.any(func(b): return b.id == source_id and b.kind == "generator"): return "存档警报来源无效"
+		if run.airlift.until > s.elapsed + s.evacuation_elapsed + preload("res://scripts/airlift_plan.gd").duration(run.airlift): return "存档警报时间无效"
 	for tech in s.technologies:
 		if not catalog.TECH.has(tech): return "存档科技无效"
 	if not s.research_job.is_empty():
@@ -274,6 +278,7 @@ static func latest() -> Dictionary:
 	return best
 
 static func write(w: Node, automatic: bool = false) -> String:
+	if w.airlift_practice: return "突围演练不写入生存存档"
 	if not w.started or w.session.phase not in ["playing", "evacuate"] or w.hero.health <= 0: return "仅可保存进行中的生存局"
 	var data := snapshot(w)
 	var error := validate(data)
@@ -311,6 +316,7 @@ static func apply(w: Node, data: Dictionary) -> void:
 	# Only call on a freshly instantiated island, after validate().
 	restore_fields(w.session, data.session, SESSION_FIELDS)
 	w.session.island_run = data.session.get("island_run", {}).duplicate(true)
+	preload("res://scripts/airlift_plan.gd").sync_marker(w)
 	w.session.deposit_reserves = data.session.get("deposit_reserves", {}).duplicate(true)
 	w.session.outfitting = data.session.get("outfitting", {}).duplicate(true)
 	w.session.kills_by_species = data.session.get("kills_by_species", {}).duplicate(true)

@@ -31,14 +31,47 @@ def finish(a):
  n=min(int(.13*RATE),len(a)//8);a[-n:]*=np.linspace(1,0,n)
  return a
 rex=read('t-rex_calls.wav');small=read('small_dino_raspy_calls.wav')
-# These are the actual projecting roars, not the low growls in the first 25 seconds.
-roars=[join(crop(rex,36.50,39.70),crop(rex,43.35,45.95)),join(crop(rex,26.45,29.80),crop(rex,32.75,35.35))]
+def bellow(take):
+    # Three phrases per performance. Leave an uneven gap for breath before the
+    # release. Underpin the high animal cry with a separate rough throat take.
+    lead, peak, end, chest = [
+        ((19.57, 19.99), (36.55, 38.43), (24.27, 25.53), (5.48, 8.97)),
+        ((23.34, 23.83), (39.83, 41.67), (17.26, 18.64), (11.63, 15.32)),
+    ][take]
+    attack = speed(crop(rex, *peak), .95 if take == 0 else .88)
+    call = join(crop(rex, *lead) * .87, attack, .19)
+    call = join(call, speed(crop(rex, *end), .91) * .83, .29)
+    t = np.arange(len(call)) / RATE
+    # Let the animal project at the crest, then let the supporting throat decay.
+    low = speed(crop(rex, *chest), .79)[:len(call)]
+    freq = np.fft.rfftfreq(len(low), 1 / RATE)
+    low = np.fft.irfft(np.fft.rfft(low) * np.exp(-(freq / 1100)**4), n=len(low))
+    low *= np.sqrt(np.mean(call**2) / np.mean(low**2))
+    layer = np.interp(t, [0, .42, 1.0, 1.8, 2.42, t[-1]], [.08, .31, .68, .46, .32, 0])
+    # A separate exhalation provides grit on laptop speakers.
+    snort = speed(crop(small, .06, .93) if take == 0 else crop(small, 1.07, 1.72), .60)
+    hz = np.fft.rfftfreq(len(snort), 1 / RATE)
+    rasp = np.fft.irfft(np.fft.rfft(snort) * (1-np.exp(-(hz/1200)**4)), n=len(snort))
+    rasp *= .32 * np.sqrt(np.mean(call**2) / np.mean(rasp**2))
+    rasp *= np.minimum(1, np.arange(len(rasp))[::-1] / (.2 * RATE))
+    rasp *= np.minimum(1, np.arange(len(rasp)) / (.12 * RATE))
+    dry = call + low * layer
+    start = int(.24 * RATE)
+    dry[start:start + len(rasp)] += rasp
+    result = np.pad(dry, (0, int(.26 * RATE)))
+    for delay, gain in [(.043, .14), (.113, .095), (.207, .056)]:
+        offset = int(delay * RATE)
+        result[offset:offset + len(dry)] += gain * dry
+    return result
+
+
+roars = [bellow(0), bellow(1)]
 snorts=[crop(small,.015,.96),crop(small,1.06,1.73)]
 manifest=[]
 for family in ['trex','young_trex','raptor','small_raptor']:
  for i in range(2):
-  if family=='trex': a=speed(roars[i],1.08)
-  elif family=='young_trex':a=speed(roars[1-i],1.40)
+  if family=='trex': a=roars[i]
+  elif family=='young_trex':a=speed(roars[1-i],1.24)
   elif family=='raptor':
    # Raspy exhalation followed by a compact animal throat accent; no sine/sub layer.
    throat=speed(crop(rex,37.0+i*.3,38.05+i*.3),1.8)*.52
@@ -48,6 +81,8 @@ for family in ['trex','young_trex','raptor','small_raptor']:
   with wave.open(str(OUT/(name+'.wav')),'wb') as w:
    w.setnchannels(1);w.setsampwidth(2);w.setframerate(RATE);w.writeframes((a*32767).astype('<i2').tobytes())
   freq=np.fft.rfftfreq(len(a),1/RATE);power=abs(np.fft.rfft(a))**2
-  manifest.append({'file':name+'.wav','seconds':round(len(a)/RATE,3),'peak':float(abs(a).max()),'rms':float(np.sqrt(np.mean(a*a))),'energy_above_500hz':float(power[freq>500].sum()/power.sum()),'sha256':hashlib.sha256((OUT/(name+'.wav')).read_bytes()).hexdigest(),'sources':['t-rex_calls.mp3'] if family in ['trex','young_trex'] else (['small_dino_raspy_calls.mp3','t-rex_calls.mp3'] if family=='raptor' else ['small_dino_raspy_calls.mp3'])})
+  sources = ['small_dino_raspy_calls.mp3']
+  if family != 'small_raptor': sources.append('t-rex_calls.mp3')
+  manifest.append({'file':name+'.wav','seconds':round(len(a)/RATE,3),'peak':float(abs(a).max()),'rms':float(np.sqrt(np.mean(a*a))),'energy_above_500hz':float(power[freq>500].sum()/power.sum()),'sha256':hashlib.sha256((OUT/(name+'.wav')).read_bytes()).hexdigest(),'sources':sources})
 (ROOT/'art/audio/dinosaur-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 print(json.dumps(manifest,indent=2))

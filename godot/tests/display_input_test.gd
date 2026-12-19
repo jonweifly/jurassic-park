@@ -27,7 +27,14 @@ func verify_frame(label: String) -> void:
 	var transform := root.get_final_transform()
 	var physical := transform * logical
 	expect(physical.position.length() < 2 and physical.size.distance_to(Vector2(root.size)) < 2, label + ": canvas reaches all window edges without bars")
-	expect(absf(transform.x.length() - transform.y.length()) < 0.001, label + ": uniform scaling preserves proportions")
+	# Expand mode rounds the logical canvas to whole pixels before scaling.
+	# Compare against the ideal uniform transform in logical pixels, including
+	# at non-integer Retina ratios such as 3024/1440 and 1898/903.
+	var design := Vector2(root.content_scale_size)
+	var scale := minf(root.size.x / design.x, root.size.y / design.y)
+	var ideal := Vector2(root.size) / scale
+	var delta := (logical.size - ideal).abs()
+	expect(maxf(delta.x, delta.y) < 1.0 and absf(transform.x.dot(transform.y)) < 0.00001, label + ": uniform scaling within one logical pixel")
 	for control in [world.hud.bottom, world.hud.quest_box, world.hud.minimap]:
 		expect(logical.encloses(control.get_global_rect()), label + ": HUD stays inside viewport")
 	expect(world.hud.bottom.offset_bottom >= -8, label + ": bottom HUD panel stays close to viewport edge")

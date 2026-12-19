@@ -3,34 +3,20 @@ extends RefCounted
 const Catalog = preload("res://scripts/catalog.gd")
 const SEGMENTS := 64
 var world: Node
+var mark: MeshInstance3D
+var last_site := Vector3.INF
 var arc: MeshInstance3D
 var geometry := ImmediateMesh.new()
 var caption: Label3D
 var last_segments := -1
+var route_preview := PackedVector3Array()
+var route_meters := 0
+var route_cell := Vector2i(-1, -1)
+var route_revision := -1
 var boundary_radii: Array[float] = []
 
 func _init(owner: Node) -> void:
 	world = owner
-	make_landing_mark()
-	# Match the existing 3-D distance rule even where the landing zone slopes.
-	for i in range(SEGMENTS + 1):
-		var angle := float(i) / SEGMENTS * TAU - PI / 2
-		var low := 0.0
-		var high: float = Catalog.EXTRACTION_RADIUS
-		for step in range(12):
-			var radius := (low + high) * 0.5
-			var p: Vector3 = world.extraction + Vector3(cos(angle), 0, sin(angle)) * radius
-			p.y = world.board.layout.height_at(p.x,p.z)
-			if p.distance_to(world.extraction) < Catalog.EXTRACTION_RADIUS: low = radius
-			else: high = radius
-		boundary_radii.append(low)
-	var outline := ImmediateMesh.new()
-	fill_arc(outline, SEGMENTS, 0.985, 1.0)
-	world.extraction_marker.mesh = outline
-	world.extraction_marker.position = Vector3.ZERO
-	world.extraction_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.extraction_marker.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	world.extraction_marker.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
 	arc = MeshInstance3D.new()
 	arc.name = "BoardingProgress"
 	arc.mesh = geometry
@@ -52,10 +38,55 @@ func _init(owner: Node) -> void:
 	world.add_child(caption)
 	arc.hide()
 	caption.hide()
+	sync_site()
+
+func sync_site() -> void:
+	var known: bool = not world.session.island_run.has("airlift") or world.session.island_run.airlift.site >= 0
+	world.extraction_marker.visible = known
+	if last_site == world.extraction:
+		mark.visible = known
+		return
+	last_site = world.extraction
+	route_revision = -1
+	last_segments = -1
+	geometry.clear_surfaces()
+	boundary_radii.clear()
+	caption.position = world.extraction + Vector3.UP * 2.8
+	make_landing_mark()
+	mark.visible = known
+	# Match the existing 3-D distance rule even where the landing zone slopes.
+	for i in range(SEGMENTS + 1):
+		var angle := float(i) / SEGMENTS * TAU - PI / 2
+		var low := 0.0
+		var high: float = Catalog.EXTRACTION_RADIUS
+		for step in range(12):
+			var radius := (low + high) * 0.5
+			var p: Vector3 = world.extraction + Vector3(cos(angle), 0, sin(angle)) * radius
+			p.y = world.board.layout.height_at(p.x,p.z)
+			if p.distance_to(world.extraction) < Catalog.EXTRACTION_RADIUS: low = radius
+			else: high = radius
+		boundary_radii.append(low)
+	var outline := ImmediateMesh.new()
+	fill_arc(outline, SEGMENTS, 0.985, 1.0)
+	world.extraction_marker.mesh = outline
+	world.extraction_marker.position = Vector3.ZERO
+	world.extraction_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.extraction_marker.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	world.extraction_marker.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+func preview_route() -> void:
+	# Update on cell changes or topology edits, never run A* inside the minimap draw call.
+	var cell: Vector2i = world.board.cell_at(world.hero.position)
+	if route_cell != cell or route_revision != world.board.revision:
+		route_cell = cell
+		route_revision = world.board.revision
+		route_preview = world.worker.work_route("move", world.extraction)
+	route_meters = ceili(world.worker.route_length(route_preview))
 
 func available() -> bool:
 	var s = world.session
-	return world.started and (s.phase == "evacuate" or (s.phase == "playing" and s.duration - s.elapsed <= 120))
+	var lead: float = preload("res://scripts/airlift_plan.gd").REVEAL_LEAD if s.island_run.has("airlift") else 120.0
+	return world.started and (s.phase == "evacuate" or (s.phase == "playing" and s.duration - s.elapsed <= lead))
 
 func inside() -> bool:
 	return world.hero.health > 0 and world.hero.position.distance_to(world.extraction) < Catalog.EXTRACTION_RADIUS
@@ -77,8 +108,12 @@ func point(index: int, fraction: float) -> Vector3:
 	return p
 
 func update() -> void:
+	sync_site()
 	var s = world.session
 	var active: bool = s.phase == "evacuate" and world.started
+	# Keep the boarding counter clear of the health label on a wounded survivor.
+	if active and s.island_run.has("airlift"):
+		caption.position = world.extraction + Vector3.UP * (4.0 if world.hero.health < world.hero.max_health else 2.8)
 	var visible: bool = world.vision.is_visible(world.board.cell_at(world.extraction))
 	caption.visible = active and visible
 	arc.visible = active and visible and s.mode in ["standard", "hard"]
@@ -117,7 +152,10 @@ func make_landing_mark() -> void:
 				p.y = world.board.layout.height_at(p.x,p.z)+.12
 				mesh.surface_add_vertex(p)
 	mesh.surface_end()
-	var mark := MeshInstance3D.new()
+	if mark:
+		mark.mesh = mesh
+		return
+	mark = MeshInstance3D.new()
 	mark.name = "LandingH"
 	mark.mesh = mesh
 	var material := StandardMaterial3D.new()

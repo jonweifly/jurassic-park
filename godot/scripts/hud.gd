@@ -86,6 +86,9 @@ var load_was_paused := false
 var expedition_panel: RefCounted
 var expedition_summary: Label
 var extraction_button: Button
+var airlift_display: RefCounted
+var practice_button: Button
+var exit_button: Button
 var boarding_bar: ProgressBar
 const TowerCommands = preload("res://scripts/tower_commands.gd")
 var tower_commands: RefCounted
@@ -225,6 +228,11 @@ func _ready() -> void:
 	extraction_button.pressed.connect(world.go_to_extraction)
 	extraction_button.hide()
 	quest_column.add_child(extraction_button)
+	airlift_display = preload("res://scripts/airlift_hud.gd").new(self, quest_column)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color("8dedca")
+	bar_fill.set_corner_radius_all(3)
+	boarding_bar.add_theme_stylebox_override("fill", bar_fill)
 	tip = label("先建帐篷；木材送回后建营火、化石挖掘场，再发展电力和防线。", 16)
 	tip.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.035, 0.95))
 	tip.add_theme_constant_override("outline_size", 5)
@@ -572,12 +580,14 @@ func make_start() -> void:
 	spread.add_child(chart_column)
 	chart_column.add_child(label("L O S T   I S L E     /     生 存 营 地", 13, Color("88c6b7")))
 	chart_column.add_child(label("失落岛屿", 42, Color("ffe2a0")))
-	chart_column.add_child(preload("res://scripts/island_chart.gd").new(world))
+	var chart := preload("res://scripts/island_chart.gd").new(world)
+	chart_column.add_child(chart)
 	var legend := HBoxContainer.new()
 	legend.add_theme_constant_override("separation", 22)
 	chart_column.add_child(legend)
 	legend.add_child(label("●  登陆点", 14, Color("87ebce")))
-	legend.add_child(label("H  撤离点", 14, Color("f4cc84")))
+	var pad_legend := label("", 14, Color("f4cc84"))
+	legend.add_child(pad_legend)
 	spread.add_child(section_divider())
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -656,8 +666,20 @@ func make_start() -> void:
 	difficulty_column.add_child(difficulty_select)
 	var briefing := label("", 13, Color("c6d7be"))
 	col.add_child(briefing)
+	practice_button = button("突围演练 · 60 秒后救援")
+	practice_button.tooltip_text = "从建好的西岸营地开始，尝试引开追兵，守住 H 点登机。独立演练不会写入存档。"
+	practice_button.pressed.connect(func():
+		var random := RandomNumberGenerator.new()
+		random.randomize()
+		preload("res://scripts/airlift_practice.gd").begin(world, random.randi_range(1, 999999999)))
 	var describe := func(_index: int):
-		briefing.text = "单人 · 加速扎营 / 随机短波 / 暴君来袭　另有 5 分钟撤离" if selected_duration() == 1500 and selected_difficulty() == "standard" else "时长结束后，另有 5 分钟前往 H 区撤离。"
+		var short_run := selected_duration() == 1500 and selected_difficulty() == "standard" and not Features.peripheral_enabled
+		practice_button.visible = short_run
+		chart.variable_landing = short_run
+		chart.queue_redraw()
+		pad_legend.text = "?  候选撤离点" if short_run else "H  撤离点"
+		instructions.text = "建好营地，挡住恐龙。救援前 3 分 15 秒确认落点，突围后守住 H 圈 12 秒。" if short_run else "在林间扎营，抵御恐龙。救援抵达后，守住 H 停机坪 12 秒。"
+		briefing.text = "单人 · 短波补给 / 暴君来袭 / 营地诱敌　另有 5 分钟撤离" if short_run else "时长结束后，另有 5 分钟前往 H 区撤离。"
 	duration_select.item_selected.connect(describe)
 	difficulty_select.item_selected.connect(describe)
 	describe.call(0)
@@ -672,7 +694,12 @@ func make_start() -> void:
 		standard_start_button.add_theme_color_override(key, Color("122624"))
 	standard_start_button.custom_minimum_size.y = 48
 	standard_start_button.pressed.connect(func(): start_selected_session(selected_duration(), selected_difficulty()))
-	col.add_child(standard_start_button)
+	var start_row := HBoxContainer.new()
+	start_row.add_theme_constant_override("separation", 8)
+	col.add_child(start_row)
+	standard_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_row.add_child(standard_start_button)
+	start_row.add_child(practice_button)
 	var saves := HBoxContainer.new()
 	saves.add_theme_constant_override("separation", 8)
 	col.add_child(saves)
@@ -817,7 +844,7 @@ func make_pause() -> void:
 	restart.name="RestartGame"
 	restart.pressed.connect(func(): confirm_discard("返回开始界面？未保存的进度将丢失。", func(): get_tree().reload_current_scene()))
 	col.add_child(restart)
-	var exit_button := button("保存并退出")
+	exit_button = button("保存并退出")
 	exit_button.name="ExitGame"
 	exit_button.pressed.connect(world.exit_game)
 	col.add_child(exit_button)
@@ -857,13 +884,14 @@ func refresh(dt: float) -> void:
 	power_label.text = "%d / %d" % [s.demand(), s.supply()]
 	power_label.self_modulate = Color(1.6, .67, .54) if s.demand() > s.supply() else Color.WHITE
 	clock_label.text = "%s  ·  %s   %02d:%02d" % ["夜" if world.night else "昼", world.weather.NAMES[world.weather.kind], int(s.elapsed) / 60, int(s.elapsed) % 60]
-	var left := maxi(0, int(s.duration - s.elapsed))
+	var left := maxi(0, ceili(s.duration - s.elapsed - .00001))
 	var next_step: String = world.director.objective()
 	rescue_clock.text = "救援  %02d:%02d" % [left / 60, left % 60]
 	rescue_clock.tooltip_text = "救援抵达倒计时"
 	objective.text = next_step
 	if s.phase == "evacuate":
-		rescue_clock.text = "撤离剩余  %02d:%02d" % [maxi(0, int(Catalog.EVACUATION_SECONDS - s.evacuation_elapsed)) / 60, maxi(0, int(Catalog.EVACUATION_SECONDS - s.evacuation_elapsed)) % 60]
+		var seconds := maxi(0, ceili(Catalog.EVACUATION_SECONDS - s.evacuation_elapsed - .00001))
+		rescue_clock.text = "撤离剩余  %02d:%02d" % [seconds / 60, seconds % 60]
 		rescue_clock.tooltip_text = "救援已抵达，请在倒计时结束前登机"
 		objective.text += "\n" + world.extraction_feedback.status()
 		if s.mode in ["standard", "hard"]: objective.text += "\n登机 %.1f / %.0f 秒" % [s.boarding_progress, Catalog.BOARDING_SECONDS]
@@ -872,6 +900,7 @@ func refresh(dt: float) -> void:
 	extraction_button.disabled = world.paused
 	boarding_bar.visible = s.phase == "evacuate" and s.mode in ["standard", "hard"]
 	boarding_bar.value = s.boarding_progress
+	airlift_display.refresh()
 	# Containers remember their previous extent; actively release that space after
 	# an expanded briefing or extraction state becomes shorter again.
 	quest_box.reset_size()
@@ -964,20 +993,33 @@ func refresh(dt: float) -> void:
 	heal_button.disabled = not world.started or world.paused or world.hero.health >= world.hero.max_health or s.phase not in ["playing", "evacuate"]
 	eat_button.disabled = not world.started or world.paused or s.phase not in ["playing", "evacuate"] or (s.food + s.berries + s.cooked_meat) <= 0
 	cook_button.disabled = not world.started or world.paused or s.phase not in ["playing", "evacuate"] or s.raw_meat <= 0 or not s.has_completed("fire")
-	save_button.disabled = s.phase not in ["playing", "evacuate"]
+	save_button.disabled = world.airlift_practice or s.phase not in ["playing", "evacuate"]
 	save_label.text = world.save_status + "\n每 2 分钟自动保存，保留最近 3 份；%s 手动保存。" % world.preferences.key_name("save")
+	exit_button.text = "退出游戏" if world.airlift_practice or s.phase in ["won", "lost"] else "保存并退出"
+	save_button.visible = not world.airlift_practice
+	if world.airlift_practice:
+		save_label.text = "突围演练 · 本场不会写入生存存档。\n尽量保住发电站，远程拉响警报后赶往 H 点。"
 	if s.phase in ["won", "lost"]:
 		save_label.text = "生存 %02d:%02d  ·  击退 %d  ·  科技 %d\n返送资源 %d  ·  医疗消耗 %d 金\n可载入最近存档重试。" % [int(s.elapsed + s.evacuation_elapsed) / 60, int(s.elapsed + s.evacuation_elapsed) % 60, s.kills, s.technologies.size(), world.worker.delivered, s.healing_spent]
+		if IslandRun.Airlift.resolved(s):
+			var a: Dictionary = s.island_run.airlift
+			save_label.text = "%s  ·  登机 %.1f / 12 秒\n短波回收 %d 次  ·  诱敌 %d 波\n" % [IslandRun.Airlift.site_name(s), minf(12, s.boarding_progress), a.recovered, a.diverted] + save_label.text
+		if world.airlift_practice:
+			var drill_time := maxi(0, roundi(s.game_time() - 1440.0))
+			save_label.text = "突围演练  ·  %s  ·  %02d:%02d\n登机 %.1f / 12 秒  ·  诱敌 %d 波  ·  击退 %d\n演练未写入存档。重新开始可返回主菜单。" % [IslandRun.Airlift.site_name(s), drill_time / 60, drill_time % 60, minf(12, s.boarding_progress), s.island_run.airlift.diverted, s.kills]
 	if tech_panel.visible: refresh_tech()
 	minimap.queue_redraw()
 	start_panel.visible = not world.started and not load_panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible
 	# Keep containers laid out behind the modal so the first playable frame
 	# has the same hit areas and widths as subsequent frames.
-	var hud_alpha := 1.0 if world.started else 0.0
+	var departing: bool = s.phase == "won" and IslandRun.Airlift.resolved(s) and world.airlift_visual.departing < 3.5
+	var hud_alpha := 1.0 if world.started and not departing else 0.0
+	bottom.visible = not departing
+	quest_box.visible = not departing
 	bottom.modulate.a = hud_alpha
 	quest_box.modulate.a = hud_alpha
-	pause_panel.visible = world.started and not outfit_panel.panel.visible and not kill_stats.panel.visible and not confirmation.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible and (world.paused or s.phase in ["won", "lost"])
-	if camera_panel: camera_panel.visible = not outfit_panel.panel.visible and not kill_stats.panel.visible and not start_panel.visible and not pause_panel.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible
+	pause_panel.visible = world.started and not departing and not outfit_panel.panel.visible and not kill_stats.panel.visible and not confirmation.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible and (world.paused or s.phase in ["won", "lost"])
+	if camera_panel: camera_panel.visible = not departing and not outfit_panel.panel.visible and not kill_stats.panel.visible and not start_panel.visible and not pause_panel.visible and not tech_panel.visible and not load_panel.visible and not expedition_panel.panel.visible and not preferences_panel.panel.visible and not guide_panel.panel.visible
 	modal_shade.visible = outfit_panel.panel.visible or kill_stats.panel.visible or confirmation.visible or start_panel.visible or pause_panel.visible or tech_panel.visible or load_panel.visible or expedition_panel.panel.visible or preferences_panel.panel.visible or guide_panel.panel.visible
 	resume_button.visible = not s.phase in ["won", "lost"]
 	pause_title.text = "成功撤离失落岛屿" if s.phase == "won" else (("幸存者已阵亡" if world.hero.health <= 0 else "未能及时撤离") if s.phase == "lost" else "营地已暂停")
@@ -998,7 +1040,7 @@ func refresh_island(s: RefCounted) -> void:
 	var due: float = world.director.wave_time(world.spawn_clocks[0])
 	var seconds := maxi(0, ceili(due - s.elapsed))
 	var line := "下一波  %d 秒" % seconds
-	if s.island_run.boss: line = "准备撤离 · 确认前往 H 的路线"
+	if s.island_run.boss: line = "预留撤离通路 · 检查急救包和电力"
 	elif seconds <= 18: line = IslandRun.next_wave(s, due).note
 	elif s.elapsed < 120: line += "   ·   施工 +35%%  %d 秒" % ceili(120.0 - s.elapsed)
 	if s.supply() < s.demand(): line = "营地断电 · 尽快恢复供电"

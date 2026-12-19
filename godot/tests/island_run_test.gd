@@ -74,6 +74,7 @@ func run() -> void:
 	check(second != offer and s.island_run.site != "supplies", "New target and non-repeating card")
 	check(Run.choose(w,false).is_empty() and s.wood == wood + second.wood and s.gold == gold + second.gold, "Safe choice grants listed resources")
 	check(not Run.choose(w,false).is_empty(), "Repeated safe claim blocked")
+	check(s.island_run.airlift.recovered == 1, "Only the timed return extends the camp alarm, once")
 	s.elapsed = 850.0
 	Run.update(w)
 	var stock := Vector2i(s.wood,s.gold)

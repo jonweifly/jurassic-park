@@ -11,6 +11,8 @@ var chart: Texture2D
 var origin: Vector2
 var landing: Vector2
 var terrain: RefCounted
+var variable_landing := false
+var alternatives := PackedVector2Array()
 
 func _init(world: Node) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -19,6 +21,8 @@ func _init(world: Node) -> void:
 	terrain = world.board.layout
 	origin = project(world.hero.position)
 	landing = project(world.extraction)
+	for site in preload("res://scripts/airlift_sites.gd").SITES:
+		alternatives.append(project(world.board.point(site.cell)))
 
 func project(point: Vector3) -> Vector2:
 	return Vector2(point.x, point.z) / 256.0 + Vector2(0.5, 0.5)
@@ -66,6 +70,13 @@ func _draw() -> void:
 	draw_circle(start, 7, INK)
 	draw_circle(start, 4, JADE)
 	draw_circle(start, 10, JADE, false, 1.4, true)
+	if variable_landing:
+		for point in alternatives:
+			var center := point * size
+			draw_circle(center, 11, INK)
+			draw_arc(center, 11, 0, TAU, 36, GOLD, 1.5, true)
+			draw_string(ThemeDB.fallback_font, center + Vector2(-4, 5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+		return
 	draw_circle(end, 10, INK)
 	draw_circle(end, 11, GOLD, false, 1.5, true)
 	draw_string(ThemeDB.fallback_font, end + Vector2(-5, 5), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)

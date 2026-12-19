@@ -1,12 +1,17 @@
 extends Node
 ## Audio uses the camera's ground focus, avoiding isometric-camera height falloff.
-const FILES = ["click", "ready", "deposit", "complete", "warning", "rescue", "won", "lost", "chop", "hammer", "mine", "step", "shot", "bow", "electric", "gate", "hit", "roar", "collapse", "day", "night", "fire", "generator"]
+const FILES = ["click", "ready", "deposit", "complete", "warning", "rescue", "won", "lost", "chop", "hammer", "mine", "step", "shot", "bow", "electric", "gate", "hit", "roar", "collapse", "surf", "brook", "fire", "generator"]
 const VARIANT_FILES = [
 	"click_soft", "click_confirm", "ready_2", "deposit_2", "complete_2", "warning_2", "rescue_2", "won_2", "lost_2",
 	"chop_2", "hammer_2", "mine_2", "step_2", "step_3", "shot_2", "bow_2", "electric_2", "gate_2", "hit_2", "roar_2", "collapse_2"
 ]
 const ENVIRONMENT_FILES = ["small_raptor_call_1","small_raptor_call_2","raptor_call_1","raptor_call_2","young_trex_call_1","young_trex_call_2","trex_call_1","trex_call_2","wind_breeze","wind_gale","rain","thunder_1","thunder_2","jungle_day","jungle_night"]
-const LOOP_FILES = ["day","night","fire","generator","wind_breeze","wind_gale","rain","jungle_day","jungle_night"]
+const FOLEY = [
+	"step_grass", "step_grass_2", "step_grass_3", "step_water", "step_water_2", "step_water_3",
+	"rex_stomp", "rex_stomp_2", "rex_breath", "rex_breath_2",
+	"raptor_step", "raptor_step_2", "raptor_hiss", "raptor_hiss_2"
+]
+const LOOP_FILES = ["surf","brook","fire","generator","wind_breeze","wind_gale","rain","jungle_day","jungle_night"]
 const VARIANT_GROUPS := {
 	"click": ["click", "click_soft", "click_confirm"],
 	"ready": ["ready", "ready_2"],
@@ -20,6 +25,12 @@ const VARIANT_GROUPS := {
 	"hammer": ["hammer", "hammer_2"],
 	"mine": ["mine", "mine_2"],
 	"step": ["step", "step_2", "step_3"],
+	"step_grass": ["step_grass", "step_grass_2", "step_grass_3"],
+	"step_water": ["step_water", "step_water_2", "step_water_3"],
+	"rex_stomp": ["rex_stomp", "rex_stomp_2"],
+	"rex_breath": ["rex_breath", "rex_breath_2"],
+	"raptor_step": ["raptor_step", "raptor_step_2"],
+	"raptor_hiss": ["raptor_hiss", "raptor_hiss_2"],
 	"shot": ["shot", "shot_2"],
 	"bow": ["bow", "bow_2"],
 	"electric": ["electric", "electric_2"],
@@ -28,9 +39,11 @@ const VARIANT_GROUPS := {
 	"roar": ["roar", "roar_2"],
 	"collapse": ["collapse", "collapse_2"]
 }
-const ALL_FILES = FILES + VARIANT_FILES + ENVIRONMENT_FILES
+const ALL_FILES = FILES + VARIANT_FILES + ENVIRONMENT_FILES + FOLEY
 const DinosaurAudio = preload("res://scripts/dinosaur_audio.gd")
+const AirliftAudio = preload("res://scripts/airlift_audio.gd")
 var dinosaur_audio: RefCounted
+var airlift_audio: AirliftAudio
 var panners: Array[AudioEffectPanner] = []
 const SETTINGS = "user://audio.cfg"
 var world: Node
@@ -43,9 +56,9 @@ var levels := {"Master": 0.8, "Ambience": 0.7, "Effects": 0.85}
 var muted := false
 var previous_phase := "playing"
 var previous_hp := 150.0
-var foot_clock := 0.0
-var work_clock := 0.0
-var roar_clock := 2.0
+var footsteps := preload("res://scripts/footstep_audio.gd").new()
+var tracking := {}
+var duck := 1.0
 var settings_path := SETTINGS
 var output_enabled := true
 
@@ -71,7 +84,7 @@ func _ready() -> void:
 		if key in LOOP_FILES:
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			stream.loop_begin = 0
-			stream.loop_end = int(stream.get_length() * stream.mix_rate)
+			stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
 		streams[key] = stream
 	for i in range(16):
 		var voice := AudioStreamPlayer.new()
@@ -124,7 +137,8 @@ func set_muted(value: bool) -> void:
 	save_settings()
 
 func play_ui(key: String) -> void:
-	play_voice(next_variant(key), "Interface", -9.0, false, 0.0, key)
+	var level := -13.0 if key in ["click", "ready", "complete"] else -9.0
+	play_voice(next_variant(key), "Interface", level, false, 0.0, key)
 
 func next_variant(key: String) -> String:
 	var group: Array = VARIANT_GROUPS.get(key, [])
@@ -141,55 +155,114 @@ func audible(position: Vector3) -> bool:
 	return not world.vision or world.vision.is_visible(world.board.cell_at(position))
 
 func play_at(key: String, position: Vector3, gain_db: float = 0.0, priority: bool = false) -> void:
-	# Dinosaur calls are chosen locally from visible animals or attack cues;
-	# forwarding their layered samples as well would play a second roar.
-	if world.coop and not key.contains("_call_"): world.coop.effect("sound",[key,position,gain_db,priority])
-	if not audible(position): return
-	var offset: Vector3 = position-world.camera_focus
-	var distance := Vector2(offset.x,offset.z).length()
-	var pan := clampf(offset.dot(world.camera.global_basis.x)/16.0,-0.8,0.8)
-	play_voice(next_variant(key), "Effects", -5.0 + gain_db + linear_to_db(maxf(0.01, 1.0 - distance / 32.0)),priority,pan,key)
+	if world.coop: world.coop.effect("sound", [key, position, gain_db, priority])
+	play_local(key, position, gain_db, priority)
+
+func placement(at: Vector3) -> Vector2:
+	var offset: Vector3 = at - world.camera_focus
+	var distance := Vector2(offset.x, offset.z).length()
+	return Vector2(clampf(offset.dot(world.camera.global_basis.x) / 16.0, -.8, .8),
+			linear_to_db(maxf(.001, 1.0 - distance / 32.0)))
+
+func play_local(key: String, at: Vector3, gain_db: float, priority: bool = false, pitch: float = 1.0, throttle: String = "", follow: Node3D = null) -> void:
+	if not audible(at): return
+	var mix := placement(at)
+	var voice := play_voice(next_variant(key), "Effects", -5.0 + gain_db + mix.y, priority,
+			mix.x, key if throttle.is_empty() else throttle, pitch)
+	if voice and follow:
+		tracking[voice] = {"actor": weakref(follow), "gain": -5.0 + gain_db, "pan": panners[voices.find(voice)]}
+
+func update_sources(dt: float) -> void:
+	# A sustained roar can cross the entire screen. Stop following in fog.
+	for voice in tracking.keys():
+		var record: Dictionary = tracking[voice]
+		var actor: Node3D = record.actor.get_ref()
+		if not voice.playing or not actor or actor.health <= 0 or not actor.visible or not audible(actor.position):
+			voice.stop()
+			tracking.erase(voice)
+			continue
+		var mix := placement(actor.position)
+		var blend := 1.0 - exp(-18.0 * dt)
+		record.pan.pan = lerpf(record.pan.pan, mix.x, blend)
+		voice.volume_db = lerpf(voice.volume_db, record.gain + mix.y, blend)
 
 func play_dinosaur(d: Node3D, attack: bool = false) -> void:
 	if world.coop: world.coop.effect("dinosaur",[d.get_meta("save_id",-1),attack])
 	dinosaur_audio.cue(d,attack)
 
-func play_voice(key: String, bus_name: String, gain_db: float, priority: bool = false, pan: float = 0.0, cooldown_key: String = "") -> void:
+func play_decoy(position: Vector3) -> void:
+	if not output_enabled or not world.started or world.paused or not world.session.island_run.has("airlift"): return
+	if not streams.has("decoy"): streams.decoy = AirliftAudio.decoy()
+	# Confirm the remote command even when the camp is beyond line of sight.
+	var offset: Vector3 = position - world.camera_focus
+	var pan := clampf(offset.dot(world.camera.global_basis.x) / 22.0, -0.48, 0.48)
+	play_voice("decoy", "Effects", -12.0, true, pan)
+
+func play_voice(key: String, bus_name: String, gain_db: float, priority: bool = false, pan: float = 0.0, cooldown_key: String = "", pitch: float = 1.0) -> AudioStreamPlayer:
 	var throttle_key := cooldown_key if not cooldown_key.is_empty() else key
-	if not output_enabled or not streams.has(key) or cooldowns.get(throttle_key, 0.0) > 0: return
-	var available := voices.filter(func(v): return not v.playing)
-	if available.is_empty() and priority:
-		available = voices.filter(func(v): return not v.get_meta("priority",false) and v.bus != "Interface")
-	for voice in available:
-		voice.stream = streams[key]
-		voice.set_meta("priority",priority)
-		voice.set_meta("gameplay",bus_name == "Effects" or key.begins_with("thunder_"))
-		var index := voices.find(voice)
-		panners[index].pan = pan
-		voice.bus = "Position_%02d" % index if bus_name == "Effects" else bus_name
-		voice.volume_db = gain_db
-		voice.pitch_scale = 1.0
-		voice.play()
-		cooldowns[throttle_key] = 0.07
-		return
+	if not output_enabled or not streams.has(key) or cooldowns.get(throttle_key, 0.0) > 0: return null
+	var slot := -1
+	for i in voices.size():
+		var candidate := voices[i]
+		if not candidate.playing:
+			slot = i
+			break
+		if priority and slot < 0 and not candidate.get_meta("priority", false) and candidate.bus != "Interface": slot = i
+	if slot < 0: return null
+	var voice := voices[slot]
+	tracking.erase(voice)
+	voice.stream = streams[key]
+	voice.set_meta("priority", priority)
+	voice.set_meta("gameplay", bus_name == "Effects" or key.begins_with("thunder_"))
+	panners[slot].pan = pan
+	voice.bus = "Position_%02d" % slot if bus_name == "Effects" else bus_name
+	voice.volume_db = gain_db
+	voice.pitch_scale = pitch
+	voice.play()
+	cooldowns[throttle_key] = .07
+	return voice
 
 func _process(dt: float) -> void:
 	for key in cooldowns: cooldowns[key] = maxf(0, cooldowns[key] - dt)
 	if not is_instance_valid(world) or not is_instance_valid(world.hero): return
-	var active: bool = not world.paused and world.session.phase in ["playing", "evacuate"]
-	if world.coop and world.coop.active: active = active and not world.coop.room_paused()
+	var active: bool = world.started and not world.presentation_paused() and world.session.phase in ["playing", "evacuate"]
+	if active:
+		update_sources(dt)
+		dinosaur_audio.update(dt)
+		if output_enabled: footsteps.update(self)
 	var ambience_gain := 1.0 if active or not world.started else 0.3
 	var rain: float = world.weather.rain if world.weather else 0.0
 	var wind: float = world.weather.wind if world.weather else 0.16
-	var duck := 0.60 if voices.any(func(v): return v.playing and v.get_meta("priority",false)) else 1.0
-	if world.encounter: duck *= 1.0 - world.encounter.tension * 0.25
-	set_loop("day", ambience_gain*(1-rain*.75)*duck if not world.night else 0.0, dt)
-	set_loop("night", ambience_gain*(1-rain*.65)*duck if world.night else 0.0, dt)
-	set_loop("jungle_day", ambience_gain*(1-rain*.82)*duck if not world.night else 0.0, dt)
-	set_loop("jungle_night", ambience_gain*(1-rain*.42)*duck if world.night else 0.0, dt)
-	set_loop("wind_breeze",ambience_gain*(0.3+wind*.3)*duck,dt)
-	set_loop("wind_gale",ambience_gain*maxf(0,wind-.3)*duck*.9,dt)
-	set_loop("rain",ambience_gain*rain*duck*.8,dt)
+	var priority := voices.any(func(v): return v.playing and v.get_meta("priority", false))
+	var pressure: float = dinosaur_audio.pressure if active else 0.0
+	var crowd: float = world.encounter.tension if world.encounter and active else 0.0
+	var target := (.58 if priority else 1.0) * (1.0 - .28 * maxf(pressure, crowd))
+	duck = lerpf(duck, target, 1.0 - exp(-dt * (15.0 if target < duck else 1.8)))
+	if output_enabled and world.started and world.session.island_run.has("airlift"):
+		if not airlift_audio:
+			airlift_audio = AirliftAudio.new()
+			add_child(airlift_audio)
+		airlift_audio.update(world, dt, duck)
+	elif airlift_audio:
+		airlift_audio.stop()
+	# Wildlife recedes before a close predator. Keep weather and water as spatial anchors.
+	var bed := ambience_gain * duck
+	var wildlife := bed * (.91 - .60 * pressure) * (1.0 - .68 * rain)
+	set_loop("jungle_day", wildlife if not world.night else 0.0, dt)
+	set_loop("jungle_night", wildlife if world.night else 0.0, dt)
+	set_loop("wind_breeze", bed * (.18 + wind * .12), dt)
+	set_loop("wind_gale", bed * maxf(0, wind - .3) * .75, dt)
+	set_loop("rain", bed * rain * .79, dt)
+	var coast := 0.0
+	var stream := 0.0
+	var biomes: RefCounted = world.scenery.biomes if world.scenery else null
+	var cell: Vector2i = world.board.cell_at(world.camera_focus)
+	if biomes and world.board.inside(cell):
+		var i := cell.y * 128 + cell.x
+		coast = 1.0 - smoothstep(1.0, 23.0, biomes.coast[i])
+		stream = 1.0 - smoothstep(.0, 13.0, biomes.stream[i])
+	set_loop("surf", bed * coast * .72, dt)
+	set_loop("brook", bed * stream * .64, dt)
 	var fire_gain := 0.0
 	var generator_gain := 0.0
 	if active:
@@ -200,8 +273,8 @@ func _process(dt: float) -> void:
 			var gain := maxf(0, 1.0 - distance / 17.0)
 			if b.kind == "fire": fire_gain = maxf(fire_gain, gain)
 			else: generator_gain = maxf(generator_gain, gain * 0.45)
-	set_loop("fire", fire_gain, dt)
-	set_loop("generator", generator_gain, dt)
+	set_loop("fire", fire_gain * bed * .64, dt)
+	set_loop("generator", generator_gain * bed * .52, dt)
 	if previous_phase != world.session.phase:
 		previous_phase = world.session.phase
 		if previous_phase in ["won", "lost"]: play_ui(previous_phase)
@@ -210,24 +283,13 @@ func _process(dt: float) -> void:
 	previous_hp = world.hero.health
 	for voice in voices:
 		if voice.get_meta("gameplay",false): voice.stream_paused = not active
-	if not active: return
-	dinosaur_audio.update(dt)
-	foot_clock -= dt
-	work_clock -= dt
-	if world.coop and world.coop.active:
-		if world.coop.hosting and foot_clock<=0:
-			for survivor in world.survivors():
-				if survivor.current_speed>.2 and not survivor.route.is_empty():
-					play_at("step",survivor.position,-3)
-			foot_clock=.36
-	elif world.hero.current_speed > 0.2 and not world.hero.route.is_empty() and foot_clock <= 0:
-		play_at("step", world.hero.position, -3)
-		foot_clock = 0.36
 
 func set_loop(key: String, gain: float, dt: float) -> void:
 	var player: AudioStreamPlayer = loops[key]
-	var target := linear_to_db(maxf(0.001, gain))
-	player.volume_db = lerpf(player.volume_db, target, minf(1.0, dt * 4))
+	# Interpolate amplitude, so a crossfade never dips through the dB floor.
+	var blend := 1.0 - exp(-dt * (6.0 if gain < db_to_linear(player.volume_db) else 3.0))
+	var level := lerpf(db_to_linear(player.volume_db), gain, blend)
+	player.volume_db = linear_to_db(maxf(.00001, level))
 
 func _exit_tree() -> void:
 	for player in voices + loops.values():

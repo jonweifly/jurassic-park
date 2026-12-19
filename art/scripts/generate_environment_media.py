@@ -40,8 +40,8 @@ for name,lo,hi,level in [('wind_breeze',90,3200,.16),('wind_gale',35,4000,.30),(
   channels.append(normalize(x,level))
  save(name,np.stack(channels,axis=1),loop=True)
 
-# A second ambience layer gives the weather mix a location-specific bed. It
-# remains sparse so dinosaur calls and interface feedback stay intelligible.
+# The jungle loops now come from build_forest_audio.py. Keep the old random
+# draws so thunder and terrain still regenerate identically from the shared seed.
 for name,night in [('jungle_day',False),('jungle_night',True)]:
  n=RATE*18;t=np.arange(n)/RATE;channels=[]
  for channel in range(2):
@@ -68,7 +68,6 @@ for name,night in [('jungle_day',False),('jungle_night',True)]:
     gesture=np.sin(2*np.pi*glide*tt)*np.sin(np.pi*tt/max(tt[-1],.01))**1.3
     x[int(start):end]+=gesture*rng.uniform(.012,.026)
   channels.append(normalize(x,.14 if night else .16))
- save(name,np.stack(channels,axis=1),loop=True)
 for k in range(2):
  n=RATE*(5+k);t=np.arange(n)/RATE
  low=band_noise(n,22,260); crack=band_noise(n,350,4500)
@@ -92,4 +91,4 @@ rock=np.clip(.5+noise(28)*.13+noise(6)*.09+np.sin(x*2*np.pi/64+noise(24)*.6)*.05
 litter=np.clip(.5+noise(18)*.08+np.maximum(0,b-.6)*.14,0,1)
 TEX.mkdir(exist_ok=True,parents=True)
 Image.fromarray((np.stack([soil,grass,rock,litter],axis=-1)*255).astype('uint8'),'RGBA').save(TEX/'ground_detail.png')
-print('Generated 7 weather audio assets and seamless 512x512 material channels.')
+print('Generated 5 weather audio assets and seamless 512x512 material channels.')

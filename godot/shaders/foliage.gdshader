@@ -3,6 +3,7 @@ render_mode cull_disabled;
 uniform vec4 tint : source_color = vec4(0.28,0.40,0.22,1.0);
 uniform bool vertex_color = false;
 uniform bool leaf_detail = false;
+uniform bool fronds = false;
 uniform float wetness = 0.0;
 #include "res://shaders/foliage_common.gdshaderinc"
 varying float height_tint;
@@ -28,6 +29,12 @@ void fragment() {
 	vec3 base = (vertex_color ? COLOR.rgb : tint.rgb)*height_tint;
 	float canopy_light = smoothstep(.18,.82,canopy_top);
 	ALBEDO = base * vec3(.91+leaf_variation+canopy_light*.018, .98+leaf_variation+canopy_light*.026, .94+leaf_variation*.72);
+	if (fronds) {
+		// The two sides of an arching leaf both receive light from the sky.
+		vec3 up = (VIEW_MATRIX * vec4(0.0,1.0,0.0,0.0)).xyz;
+		NORMAL = normalize(mix(NORMAL,up,.43));
+		ALBEDO *= mix(vec3(.71,.84,1.02),vec3(.96,.93,.82),clamp(.50+leaf_variation*5.0,0.0,1.0));
+	}
 	if (leaf_detail) {
 		// Colour varies by crown rather than fragment noise. Keep dark
 		// underleaves blue-green and let the uppermost fans catch warm light.

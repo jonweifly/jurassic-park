@@ -1,45 +1,49 @@
 [
   {
     "file": "trex_call_1.wav",
-    "seconds": 5.241,
-    "peak": 0.7192001525945284,
-    "rms": 0.21999289553523904,
-    "energy_above_500hz": 0.6316801109421135,
-    "sha256": "11f5b0bfb17e647a07d9e4e7cf3dfeb9afdef9b97d4efe492db0dd961e14d14a",
+    "seconds": 3.564,
+    "peak": 0.8638660643715595,
+    "rms": 0.2199823629711006,
+    "energy_above_500hz": 0.27673375559685087,
+    "sha256": "f5c90789d350e56013c55fb08aee2ab8279a5a9ff15f1b9849caa90c4ceff426",
     "sources": [
+      "small_dino_raspy_calls.mp3",
       "t-rex_calls.mp3"
     ]
   },
   {
     "file": "trex_call_2.wav",
-    "seconds": 5.38,
-    "peak": 0.7091602848350179,
-    "rms": 0.21999206793506149,
-    "energy_above_500hz": 0.5986373906797016,
-    "sha256": "2e46f517c7b0eb36cb342a9bec406429b3aefc6e1477abc73211feeace83f699",
+    "seconds": 3.877,
+    "peak": 0.7909679115912005,
+    "rms": 0.21990673974819694,
+    "energy_above_500hz": 0.25600882024088434,
+    "sha256": "7712362fc612865915a537703c4d2ea8cc6d04b8fb41523b1eeef2cd72d69509",
     "sources": [
+      "small_dino_raspy_calls.mp3",
       "t-rex_calls.mp3"
     ]
   },
   {
     "file": "young_trex_call_1.wav",
-    "seconds": 4.15,
-    "peak": 0.6968278017382129,
-    "rms": 0.2199897504149349,
-    "energy_above_500hz": 0.9055674149219286,
-    "sha256": "4f5abf174b0517e19a30fb6f220953aba147900ac444584403b81b4625110254",
+    "seconds": 3.127,
+    "peak": 0.7714483369258901,
+    "rms": 0.21986096852561637,
+    "energy_above_500hz": 0.5718506370695112,
+    "sha256": "31a11ddae15a433b0497a1fa66e79f6859bd7c974aaffa88efada8036fe5d46a",
     "sources": [
+      "small_dino_raspy_calls.mp3",
       "t-rex_calls.mp3"
     ]
   },
   {
     "file": "young_trex_call_2.wav",
-    "seconds": 4.043,
-    "peak": 0.703045456897077,
-    "rms": 0.21997475972445948,
-    "energy_above_500hz": 0.8246518570472597,
-    "sha256": "607bdc1ba2f7b47550f3a890c7168dd70a5f65f8e049776cc79e7b1fe65d0199",
+    "seconds": 2.874,
+    "peak": 0.8688994116691343,
+    "rms": 0.21997889433145884,
+    "energy_above_500hz": 0.2637154940681763,
+    "sha256": "803c39a2fad19a0ab17414b4e136e803f49de3477b128ca7ea650842c8a9c659",
     "sources": [
+      "small_dino_raspy_calls.mp3",
       "t-rex_calls.mp3"
     ]
   },

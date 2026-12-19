@@ -93,6 +93,7 @@ func advance(dt: float) -> void:
 	swing = maxf(0, swing - dt * 4)
 	work_timeout = maxf(0, work_timeout - dt)
 	if health <= 0:
+		if visual.motion: visual.motion.reaction.reset()
 		play_animation("death", dt)
 		visual.show_equipment("death",false,"")
 		selection.hide()
@@ -158,10 +159,16 @@ func advance(dt: float) -> void:
 		selection.position.y = maxf(.09,navigation.layout.water_level_at(position.x,position.z)-position.y+.09) if navigation.layout.wading_at(position.x,position.z) else .09
 	travelled += moved
 	var moving := moved > 0.0001
+	var pace := moved / maxf(dt, .001)
+	if visual.motion: visual.motion.reaction.update(self, pace, dt)
 	if moving or work_timeout <= 0 or swing > 0:
 		var state := "attack" if swing > 0 else (("carry" if moving else "carry_idle") if carrying else ("walk" if moving else "idle"))
-		play_animation(state, dt * clampf(moved / maxf(0.001, dt * visual.locomotion_reference_speed(state)), 0.25, 3.5) if moving else dt)
-		visual.locomotion(moved / maxf(dt, 0.001), dt)
+		var animation_dt := dt
+		if moving and (is_dinosaur or state != "attack"):
+			var rate: float = pace / visual.locomotion_reference_speed(state, pace)
+			animation_dt *= clampf(rate, 0.0 if visual.motion else .25, 3.5)
+		play_animation(state, animation_dt)
+		visual.locomotion(pace, dt)
 		visual.show_equipment(state,carrying,cargo_kind)
 		if navigation: visual.ground(navigation.layout)
 	health_label.text = "%d / %d" % [maxi(0, int(health)), int(max_health)] if health < max_health else ""

@@ -32,13 +32,17 @@ func _init(owner_world: Node, enabled: bool = true, cinematic: bool = false) -> 
 		for part in tree.find_children("*", "MeshInstance3D", true, false):
 			if not part.mesh or not part.is_visible_in_tree(): continue
 			if part.skin or (part.mesh is ArrayMesh and part.mesh.get_blend_shape_count() > 0): continue
-			var chunk := Vector2i(floori(part.global_position.x / CHUNK_SIZE), floori(part.global_position.z / CHUNK_SIZE))
+			# Sparse procedural trees cost little per instance. Larger spatial
+			# batches avoid issuing a shadow pass for every isolated fern.
+			var span := CHUNK_SIZE * 2 if part.has_meta("low_mesh") else CHUNK_SIZE
+			var chunk := Vector2i(floori(part.global_position.x / span), floori(part.global_position.z / span))
 			var override_id: int = part.material_override.get_instance_id() if part.material_override else 0
 			var overlay_id: int = part.material_overlay.get_instance_id() if part.material_overlay else 0
 			var key := "%s:%d:%d:%d:%d" % [chunk,part.mesh.get_instance_id(),override_id,overlay_id,part.cast_shadow]
 			if not groups.has(key):
 				var lod: Mesh = lod_sources.get(part.get_parent().scene_file_path,{}).get(str(part.name),part.mesh)
-				groups[key] = {"chunk":chunk,"parts":[],"cells":[],"lod":lod}
+				if part.has_meta("low_mesh"): lod = part.get_meta("low_mesh")
+				groups[key] = {"chunk":chunk,"span":span,"parts":[],"cells":[],"lod":lod}
 			groups[key].parts.append(part)
 			groups[key].cells.append(cell)
 	for group in groups.values(): create_batch(group)
@@ -117,7 +121,7 @@ func create_batch(group: Dictionary) -> void:
 	var original: MeshInstance3D = group.parts[0]
 	var node := MultiMeshInstance3D.new()
 	node.name = "Trees_%d" % batches.size()
-	node.position = Vector3((group.chunk.x+0.5)*CHUNK_SIZE,0,(group.chunk.y+0.5)*CHUNK_SIZE)
+	node.position = Vector3((group.chunk.x+0.5)*group.span,0,(group.chunk.y+0.5)*group.span)
 	node.material_override = original.material_override
 	node.material_overlay = original.material_overlay
 	node.cast_shadow = original.cast_shadow
@@ -141,7 +145,7 @@ func create_batch(group: Dictionary) -> void:
 		cells[cell].append(slot)
 		part.hide()
 		source_parts += 1
-	batches.append({"node":node,"multi":multi,"entries":entries,"high":original.mesh,"low":group.lod,"detail":true})
+	batches.append({"node":node,"multi":multi,"entries":entries,"high":original.mesh,"low":group.lod,"detail":true,"padding":(group.span - CHUNK_SIZE) * .71})
 
 func remove_cell(cell: Vector2i) -> void:
 	if not cells.has(cell): return
@@ -171,6 +175,7 @@ func update_lod(focus: Vector3, zoom: float) -> void:
 	# Measure distance on the playfield; orthographic camera boom is always 68 m away.
 	for batch in batches:
 		var distance := Vector2(batch.node.position.x-focus.x,batch.node.position.z-focus.z).length()
+		distance -= float(batch.get("padding", 0.0))
 		var detail: bool = batch.detail
 		if detail and (distance > 30 or zoom > 49): detail = false
 		elif not detail and distance < 24 and zoom < 45: detail = true

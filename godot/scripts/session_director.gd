@@ -63,7 +63,8 @@ func camp_in_combat() -> bool:
 			if b.hp > 0 and d.position.distance_to(world.board.point(b.cell)) < 10: return true
 	return false
 
-func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, health_multiplier: float = -1.0) -> void:
+# A full island may have no eligible idle patrols. Report actual dispatches only.
+func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, health_multiplier: float = -1.0) -> bool:
 	species = species.duplicate()
 	# The opening remains calm. Two survivors add support animals, not unlimited stats.
 	if world.coop.active and world.coop.pawns.size()==2 and world.session.game_time()>=180:
@@ -74,21 +75,28 @@ func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, he
 	# Keep a small reserve for authored evacuation encounters, without removing live foes.
 	if finale: limit += Hard.EVACUATION_RESERVE
 	elif not hard and not world.session.island_run.is_empty() and species.has("alpha_trex"): limit += 1
+	var destination: Vector3 = world.extraction if finale else world.hero.position
+	var divert: bool = finale and Run.Airlift.active(world.session)
+	if divert:
+		destination = world.board.point(Run.Airlift.generator(world.session).cell)
+	var dispatched := false
 	var available := maxi(0, limit - living_count())
 	for i in range(mini(available, species.size())):
+		var member: Node3D
 		if hard:
 			# Every hard-wave member approaches a location snapshot; perception,
 			# pursuit limits, obstacles and combat telegraphs still apply normally.
-			var d: Node3D = world.dino_ai.spawn_patrol(species[i], world.extraction if finale else null)
-			Hard.strengthen(d, pressure, health_multiplier)
-		elif finale: world.dino_ai.spawn_patrol(species[i], world.extraction)
-		elif i == 0 or (not world.session.island_run.is_empty() and species[i] == "spitter"): world.dino_ai.spawn_patrol(species[i])
-		else: world.spawn_dinosaur(Vector3(10000, 0, 0), species[i])
+			member = world.dino_ai.spawn_patrol(species[i], world.extraction if finale else null)
+			Hard.strengthen(member, pressure, health_multiplier)
+		elif finale: member = world.dino_ai.spawn_patrol(species[i], destination)
+		elif i == 0 or (not world.session.island_run.is_empty() and species[i] == "spitter"): member = world.dino_ai.spawn_patrol(species[i])
+		else: member = world.spawn_dinosaur(Vector3(10000, 0, 0), species[i])
+		if is_instance_valid(member) and (not finale or member.get_meta("ai_patrol_destination", Vector3.INF) == destination):
+			dispatched = true
 	if available < species.size():
 		# A population cap must not leave the camp quiet forever while old
 		# patrols idle elsewhere. Reuse nearby animals without healing/scaling them.
 		var needed: int = species.size() - available
-		var destination: Vector3 = world.extraction if finale else world.hero.position
 		if not finale:
 			for b in world.session.buildings:
 				if b.kind == "tent" and b.hp > 0 and b.remaining <= 0:
@@ -97,7 +105,11 @@ func spawn_group(species: Array, finale: bool = false, pressure: float = 0.0, he
 		for d in world.dinosaurs:
 			if needed <= 0: break
 			if d.position.distance_to(destination) > 60.0: continue
-			if world.dino_ai.redirect_patrol(d, destination): needed -= 1
+			if world.dino_ai.redirect_patrol(d, destination):
+				needed -= 1
+				dispatched = true
+	if divert and dispatched: world.session.island_run.airlift.diverted += 1
+	return dispatched
 
 func wave_time(clock: Dictionary) -> float:
 	var s = world.session
@@ -131,6 +143,7 @@ func update() -> void:
 		world.hud.toast("研究完成：" + world.Catalog.TECH[s.completed_notice].name)
 		world.sound.play_ui("complete")
 		s.completed_notice = ""
+	Run.Airlift.tick(world)
 	if s.phase == "playing":
 		Run.update(world)
 		if s.duration - s.elapsed <= 120 and not s.rescue_warned:
@@ -164,13 +177,15 @@ func update() -> void:
 		# solo island, leaving existing threats active during the run to H.
 		var short_run: bool = not s.island_run.is_empty()
 		if short_run and s.finale_wave == 0 and s.evacuation_elapsed == 0.0:
-			world.hud.toast("救援已抵达！前往 H 点，首批追兵将在 24 秒后出发。")
+			world.hud.toast("救援已抵达！前往 H 点，增援将在 24 秒后出发。")
 			world.sound.play_ui("rescue")
 		var grace := Run.LANDING_GRACE if short_run and s.finale_wave == 0 else 0.0
 		if s.evacuation_elapsed >= s.finale_wave * 60.0 + grace:
-			if s.mode == "standard": spawn_group(["raptor", "small_raptor"] if s.finale_wave < 2 else ["young_trex"], true)
-			if s.finale_wave == 0 and short_run:
-				world.hud.toast("追兵正在赶往 H 点，留意林间动静。")
+			var dispatched: bool = s.mode == "standard" and spawn_group(["raptor", "small_raptor"] if s.finale_wave < 2 else ["young_trex"], true)
+			if dispatched and Run.Airlift.active(s):
+				world.hud.toast("追兵已被警报引向发电站 · H 点仍可能有巡游恐龙")
+			elif s.finale_wave == 0 and short_run:
+				world.hud.toast("追兵正在赶往 H 点，留意林间动静。" if dispatched else "暂未发现新追兵，留意附近的恐龙。")
 			elif s.finale_wave == 0:
 				world.hud.toast("救援已抵达！5 分钟内前往地图上的 H；生存模式需要守住停机坪 12 秒。")
 				world.sound.play_ui("warning")
@@ -180,6 +195,7 @@ func update() -> void:
 
 func objective() -> String:
 	var s = world.session
+	if Run.Airlift.resolved(s): return "H  ·  " + Run.Airlift.site_name(s)
 	if s.phase == "evacuate": return "前往地图上的 H 停机坪撤离"
 	if not s.has_completed("tent"): return "① 落脚：建造免费帐篷"
 	for b in s.buildings:

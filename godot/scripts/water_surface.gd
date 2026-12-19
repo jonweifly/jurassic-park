@@ -1,5 +1,25 @@
 extends RefCounted
 
+## One eight-triangle ring continues the sea outside the playable square.
+## Pick rays, walkable cells and the clipped river mesh are unaffected.
+static func horizon(level: float, material: Material) -> MeshInstance3D:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_normal(Vector3.UP)
+	surface.set_color(Color.WHITE)
+	for side in 4:
+		var corners := [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)]
+		var a: Vector2 = corners[side]
+		var b: Vector2 = corners[(side + 1) % 4]
+		for v in [a * 128, b * 128, a * 320, b * 128, b * 320, a * 320]:
+			surface.add_vertex(Vector3(v.x, level + .04, v.y))
+	var ring := MeshInstance3D.new()
+	ring.name = "OffshoreWater"
+	ring.mesh = surface.commit()
+	ring.material_override = material
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return ring
+
 ## Build only the submerged portions of the terrain triangles.
 static func build(layout: RefCounted) -> ArrayMesh:
 	var surface := SurfaceTool.new()

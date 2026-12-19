@@ -2,6 +2,8 @@ extends SceneTree
 ## Deterministic bot using actual orders, prices, health and gathering; no granted stock.
 ## This is a functional/balance smoke test, not a substitute for human playtesting.
 var content_variation := false
+var airlift_cases := "--airlift" in OS.get_cmdline_user_args()
+var use_alarm := false
 var world: Node
 var camp := Vector3.ZERO
 var strategy := "logistics"
@@ -82,6 +84,8 @@ func technology(tech: String) -> bool:
 	return false
 
 func think() -> void:
+	if use_alarm and world.session.phase == "playing" and world.session.duration - world.session.elapsed <= 16:
+		world.Airlift.trigger(world)
 	if content_variation:
 		# Exercise affordable drawn effects through normal event APIs, keeping a reserve.
 		var adventure: Dictionary = world.session.adventure
@@ -93,7 +97,7 @@ func think() -> void:
 		if world.hero.health <= 100: world.adventure.use_kit()
 	if world.session.phase == "evacuate":
 		if world.hero.position.distance_to(world.extraction) >= 2.8:
-			if world.order != "move": world.command(world.extraction)
+			if world.order != "move": world.go_to_extraction()
 		else:
 			for d in world.dinosaurs:
 				if d.health > 0 and d.visible and d.position.distance_to(world.hero.position) <= 8:
@@ -175,6 +179,7 @@ func run() -> void:
 	for index in range(cases):
 		strategy = "logistics" if index % 2 == 0 else "defense"
 		use_radio = index < 8
+		use_alarm = airlift_cases and index % 4 in [0, 1]
 		invariant_failure = false
 		world = load("res://scenes/main.tscn").instantiate()
 		world.persistence_enabled = false
@@ -182,7 +187,7 @@ func run() -> void:
 		world.set_process(false)
 		world.set_physics_process(false)
 		world.sound.set_process(false)
-		world.start_session(1500.0, "standard", 8100 + index if content_variation else 0)
+		world.start_session(1500.0, "standard", 8100 + index if content_variation else (index + 1 if airlift_cases else 0))
 		world.rng.seed = 65065 + index
 		camp = world.hero.position
 		var tower_time := -1.0
@@ -197,6 +202,13 @@ func run() -> void:
 				await process_frame
 			if world.session.phase in ["won", "lost"]: break
 		var entry := {"first_tower": tower_time, "evacuation_seconds": snappedf(world.session.evacuation_elapsed,0.1), "seed": 65065 + index, "strategy": strategy, "content_seed": world.session.adventure.get("run", {}).get("seed", 0), "events_resolved": world.session.adventure.get("events_done", []).size(), "radio": use_radio, "invariants": not invariant_failure, "result": world.session.phase, "elapsed": snappedf(world.session.elapsed, 0.1), "hp": world.hero.health, "kills": world.session.kills, "tech": world.session.technologies.keys(), "wood": world.session.wood, "gold": world.session.gold, "buildings": world.session.buildings.size()}
+		if airlift_cases:
+			var r: Dictionary = world.session.island_run
+			entry.content_seed = r.seed
+			entry.pad = r.airlift.site
+			entry.alarm_planned = use_alarm
+			entry.alarm_used = r.airlift.generator != -1
+			entry.diverted = r.airlift.diverted
 		report.append(entry)
 		print("FULL SESSION ", JSON.stringify(entry))
 		if world.session.phase == "won": victories[strategy] += 1
@@ -206,7 +218,8 @@ func run() -> void:
 		world.queue_free()
 		await process_frame
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://captures/core"))
-	var file := FileAccess.open("res://captures/core/varied-session-report.json" if content_variation else "res://captures/core/full-session-report.json", FileAccess.WRITE)
+	var name := "airlift" if airlift_cases else ("varied" if content_variation else "full")
+	var file := FileAccess.open("res://captures/core/%s-session-report.json" % name, FileAccess.WRITE)
 	file.store_string(JSON.stringify(report, "\t"))
 	for path in victories:
 		if victories[path] == 0: failures += 1

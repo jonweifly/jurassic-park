@@ -20,6 +20,7 @@ const PointerFeedback = preload("res://scripts/pointer_feedback.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Scenery = preload("res://scripts/scenery.gd")
 const Weather = preload("res://scripts/weather.gd")
+const Airlift = preload("res://scripts/airlift_plan.gd")
 const ExtractionFeedback = preload("res://scripts/extraction_feedback.gd")
 const BuildAccess = preload("res://scripts/build_access.gd")
 const DefenseFeedback = preload("res://scripts/defense_feedback.gd")
@@ -83,10 +84,12 @@ var spawn_clocks: Array[Dictionary] = []
 var extraction := Vector3(1, 0, -31)
 var extraction_marker: MeshInstance3D
 var extraction_feedback: RefCounted
+var airlift_visual: RefCounted
 var effects: Array[Dictionary] = []
 var frame_count := 0
 var capture_path := ""
 var demo_mode := false
+var airlift_practice := false
 ## Opt-in visual pass. Gameplay data, navigation and the original assets remain
 ## the default so captures and saves can be compared or rolled back directly.
 var cinematic_art_enabled := false
@@ -194,6 +197,7 @@ func _spawn_survivor(start_cell: Vector2i) -> void:
 	extraction_marker = ring(2.7, Color("c9b575"))
 	extraction_marker.position = extraction + Vector3(0, 0.08, 0)
 	extraction_feedback = ExtractionFeedback.new(self)
+	airlift_visual = preload("res://scripts/airlift_visual.gd").new(self)
 	sound = Sound.new()
 	sound.world = self
 	add_child(sound)
@@ -552,6 +556,7 @@ func _process(dt: float) -> void:
 	if narrative: narrative.update(dt)
 	pointer_feedback.refresh(dt)
 	extraction_feedback.update()
+	airlift_visual.update(dt)
 	frame_count += 1
 	if frame_count == 30 and not capture_path.is_empty(): capture.call_deferred()
 
@@ -642,7 +647,7 @@ func _physics_process(dt: float) -> void:
 				session.boarding_progress += dt
 				if session.boarding_progress >= Catalog.BOARDING_SECONDS: session.phase = "won"
 		else: session.boarding_progress = maxf(0, session.boarding_progress - dt * 0.5)
-	if persistence_enabled and started and session.phase in ["playing", "evacuate"]:
+	if persistence_enabled and not airlift_practice and started and session.phase in ["playing", "evacuate"]:
 		autosave_clock += dt
 		if autosave_clock >= 120:
 			autosave_clock = 0
@@ -865,8 +870,15 @@ func demolish_building(id: int) -> void:
 
 func go_to_extraction() -> void:
 	if paused or not extraction_feedback.available(): return
+	Airlift.reveal(self)
+	if Airlift.resolved(session):
+		extraction_feedback.preview_route()
+		if extraction_feedback.route_preview.is_empty() and not extraction_feedback.inside():
+			hud.toast("撤离路线中断 · 先打开电门或拆除堵路的建筑")
+			return
+		camera_rig.center(true)
 	build_mode = ""
-	command(extraction)
+	command(extraction, Airlift.resolved(session))
 
 func context_at(p: Vector3) -> Dictionary:
 	# Cursor and commands resolve the same target, without revealing hidden objects.
@@ -1196,6 +1208,7 @@ func toggle_pause() -> void:
 
 func start_session(duration: float, mode: String = "classic", content_seed: int = 0, profession: String = "") -> void:
 	if not session.island_run.is_empty():
+		if Airlift.resolved(session): extraction = board.point(Airlift.Sites.SITES[0].cell)
 		session.island_run = {}
 		session.technologies.erase("pack_1")
 		session.harvest_level = 0
@@ -1211,6 +1224,7 @@ func start_session(duration: float, mode: String = "classic", content_seed: int 
 		if duration == 1500.0 and not coop.active and not Features.peripheral_enabled:
 			preload("res://scripts/island_run.gd").begin(session, content_seed)
 	elif mode == "hard": director.configure_hard()
+	Airlift.sync_marker(self)
 	started = true
 	paused = false
 	camera_rig.center(true)
@@ -1402,6 +1416,9 @@ func begin_technology(tech: String) -> void:
 
 func save_game(automatic: bool = false) -> void:
 	if demo_mode: return
+	if airlift_practice:
+		if not automatic: hud.toast("突围演练不写入生存存档")
+		return
 	if coop.active:
 		var result: String = coop.save_game()
 		save_status = "合作局已保存" if result.is_empty() else result
@@ -1448,7 +1465,7 @@ func exit_game() -> void:
 		coop.close_transport()
 		get_tree().quit()
 		return
-	if started and session.phase in ["playing", "evacuate"]:
+	if started and not airlift_practice and session.phase in ["playing", "evacuate"]:
 		var error: String = SaveStore.write(self, true)
 		if not error.is_empty():
 			hud.toast("退出前保存失败：" + error + "。可选择直接退出。")

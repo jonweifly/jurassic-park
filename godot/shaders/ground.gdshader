@@ -6,6 +6,8 @@ uniform sampler2D usage_map : filter_linear, repeat_disable;
 uniform sampler2D water_levels : filter_nearest, repeat_disable;
 uniform sampler2D continuous_water_levels : filter_linear, repeat_disable;
 uniform bool has_continuous_water = false;
+uniform bool island_biomes = false;
+uniform sampler2D biome_distance : filter_linear, repeat_disable;
 uniform sampler2D soil_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D forest_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 // 4m colour/height tiles, blended at two orientations to suppress repetition.
@@ -117,6 +119,33 @@ void fragment() {
  // Broad stone seams wrap over real banks instead of using a flat top-down decal.
  float strata=sin(terrain_position.y*5.4+noise(terrain_position.xz*.4)*1.7);
  earth*=1.0-rock*(1.0-snow)*smoothstep(.48,.91,strata)*.085;
+ if (island_biomes) {
+  // Distances describe the nearest actual water, including bends and small coves.
+  vec2 banks=texture(biome_distance,terrain_position.xz/256.0+vec2(.5)).rg*20.0;
+  float above=terrain_position.y-lake_level;
+  float fringe=(macro-.5)*3.0+(broad-.5)*1.7+(micro-.5)*.53;
+  float bare_edge=(1.0-camp)*(1.0-rock*.83)*(1.0-floor_blend*.72);
+  float beach=(1.0-smoothstep(3.0,8.7,banks.r+fringe))*bare_edge;
+  float bank_soil=(1.0-smoothstep(1.0,5.0,banks.g+fringe*.62))*bare_edge;
+  float tide=smoothstep(.06,.73,above+(broad-.5)*.19);
+  vec3 shells=mix(vec3(.37,.265,.145),vec3(.70,.54,.32),tide);
+  shells*=.80+.25*dirt.r+.18*fine.r+.14*mid.b;
+  float swash=sin(above*26.0+mid.r*1.9+micro*.8)*.035*(1.0-tide);
+  earth=mix(earth,shells+swash,beach*.95);
+  vec3 silt=mix(vec3(.105,.115,.065),vec3(.31,.24,.115),dirt.r+macro*.21);
+  vec3 gravel=mix(silt,stone.rgb*vec3(.73,.92,.86),smoothstep(.38,.62,patch)*.56);
+  earth=mix(earth,gravel,bank_soil*.84);
+  float moss=(1.0-smoothstep(2.0,10.0,banks.g+fringe))*(1.0-bank_soil)*bare_edge;
+  earth=mix(earth,earth*vec3(.55,.99,.79)+vec3(.012,.04,.022),moss);
+  // Readable patches of warm sunlit grass, shaded moss and broken rock shelves.
+  earth*=mix(vec3(1.0),vec3(.77,1.05,1.06),canopy);
+  float clear_grass=meadow*(1.0-beach)*(1.0-bank_soil);
+  float fresh=smoothstep(.22,.83,macro*.58+patch*.31+mid.r*.21);
+  earth*=mix(vec3(1.0),mix(vec3(.63,.93,1.18),vec3(1.18,1.07,.82),fresh),clear_grass);
+  earth*=mix(vec3(.79,.94,.93),vec3(1.14,1.06,.84),smoothstep(.29,.69,macro+.13*(patch-.5)));
+  float seam=smoothstep(.38,.79,sin(terrain_position.y*6.5+patch*1.7));
+  earth=mix(earth,stone.rgb*mix(vec3(.54,.64,.65),vec3(.98,.98,.84),seam),rock*.63);
+ }
  // Height-derived micro normal: low amplitude, mip-filtered; no distance shimmer.
  float relief_fade=1.0-smoothstep(.045,.20,length(fwidth(terrain_position.xz)));
  float h=(detail*.003+surface.a*.065*(1.0-snow))*relief_fade;

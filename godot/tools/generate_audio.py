@@ -15,6 +15,13 @@ rng = random.Random(65065)
 
 
 def save(name, values, loop=False):
+    # Keep the seed sequence for the remaining legacy assets. Rebuilt cues
+    # belong to art/scripts/build_{island_audio,footsteps,forest_audio}.py.
+    if name.split("_")[0] not in {
+        "rescue", "won", "lost", "bow", "electric", "gate",
+        "roar", "collapse", "fire", "generator",
+    }:
+        return
     if loop:
         # Overlap the tail and head so ambient loops have no boundary click.
         overlap = RATE

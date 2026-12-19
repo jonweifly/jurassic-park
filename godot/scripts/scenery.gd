@@ -18,6 +18,9 @@ const Visual = preload("res://scripts/pawn_visual.gd")
 const ObstructionFade = preload("res://scripts/obstruction_fade.gd")
 const TreeVariation = preload("res://scripts/tree_variation.gd")
 const GroundPalette = preload("res://scripts/ground_palette.gd")
+const Biomes = preload("res://scripts/island_biomes.gd")
+var biomes: RefCounted
+var margin_plants: RefCounted
 var ground_palette: RefCounted
 var variation: RefCounted
 var ground: ShaderMaterial
@@ -69,6 +72,10 @@ func _init(owner_world: Node) -> void:
 				cluster.global_position.y = world.board.layout.height_at(cluster.global_position.x,cluster.global_position.z)
 		ground = ShaderMaterial.new()
 		ground.shader = GroundShader
+		if world.map_id == "organic-island-v3" and "--original-environment" not in OS.get_cmdline_user_args():
+			biomes = Biomes.new(world.board.layout)
+			ground.set_shader_parameter("biome_distance", biomes.mask)
+			ground.set_shader_parameter("island_biomes", true)
 		var water_levels := Image.create_from_data(128,128,false,Image.FORMAT_RF,world.board.layout.water_cells.to_byte_array())
 		ground.set_shader_parameter("water_levels",ImageTexture.create_from_image(water_levels))
 		if not world.board.layout.surface_water_levels.is_empty():
@@ -92,6 +99,7 @@ func _init(owner_world: Node) -> void:
 		island.get_node("Water").mesh = WaterSurface.build(world.board.layout)
 		water = ShaderMaterial.new()
 		water.shader = WaterShader
+		water.set_shader_parameter("island_biomes", biomes != null)
 		# Water already has alpha: a second coplanar transparent fog pass sorts
 		# against the entire island as the camera moves. Apply fog once in-shader.
 		water.render_priority = 1
@@ -103,11 +111,21 @@ func _init(owner_world: Node) -> void:
 		var bed: Image = world.board.layout.height_image()
 		water.set_shader_parameter("ground_heights",ImageTexture.create_from_image(bed))
 		island.get_node("Water").material_override = water
-	variation = TreeVariation.new(world, cinematic_enabled)
+		if biomes: island.add_child(WaterSurface.horizon(Biomes.SEA, water))
+	variation = TreeVariation.new(world, cinematic_enabled, biomes)
 	style_leaves(island)
 	forest = ForestRenderer.new(world, "--unbatched-forest" not in OS.get_cmdline_user_args(), cinematic_enabled)
 	add_ground_cover(island)
 	terrain_relief = TerrainRelief.new(world, island.get_node("GroundCover"))
+	if biomes:
+		var material := ShaderMaterial.new()
+		material.shader = FoliageShader
+		material.set_shader_parameter("vertex_color", true)
+		material.set_shader_parameter("canopy_cutout", true)
+		material.set_shader_parameter("fronds", true)
+		foliage_cache["biome"] = material
+		wind_materials.append(material)
+		margin_plants = preload("res://scripts/margin_plants.gd").new(world, island.get_node("GroundCover"), biomes, material, leaf_fog)
 	for node in island.find_children("*", "Node3D", true, false):
 		if node.scene_file_path.contains("rock.tscn"): obstructions.register(node)
 
@@ -139,6 +157,7 @@ func update_view(dt: float = 0.0) -> void:
 		buildable_texture.update(buildable_image)
 		buildable_dirty = false
 	if forest: forest.update_lod(world.camera_rig.focus,world.camera.size)
+	if margin_plants: margin_plants.update_lod(world.camera_rig.focus, world.camera.size)
 	var enabled := 1.0 if world.hero.health > 0 and "--no-canopy-cutout" not in OS.get_cmdline_user_args() else 0.0
 	for mat in foliage_cache.values() + [leaf_fog]:
 		mat.set_shader_parameter("actor_focus",world.hero.global_position + Vector3.UP * 1.15)
@@ -165,13 +184,15 @@ func style_leaves(node: Node) -> void:
 		var original: Material = node.get_active_material(0)
 		if original is StandardMaterial3D:
 			var color: Color = original.albedo_color
-			var key := color.to_html() + ("_vertex" if original.vertex_color_use_as_albedo else "")
+			var generated: bool = node.has_meta("low_mesh")
+			var key := "procedural_canopy" if generated else color.to_html() + ("_vertex" if original.vertex_color_use_as_albedo else "")
 			if not foliage_cache.has(key):
 				var mat := ShaderMaterial.new()
 				mat.shader = FoliageShader
 				mat.set_shader_parameter("strength", 0.055)
 				mat.set_shader_parameter("canopy_cutout",true)
-				mat.set_shader_parameter("leaf_detail",true)
+				mat.set_shader_parameter("leaf_detail",not generated)
+				mat.set_shader_parameter("fronds",generated)
 				mat.set_shader_parameter("tint", color.lerp(Color("405936"), 0.4))
 				mat.set_shader_parameter("vertex_color", original.vertex_color_use_as_albedo)
 				foliage_cache[key] = mat
@@ -612,6 +633,7 @@ func prepare_building(node: Node3D, kind: String) -> void:
 	node.add_child(smoke)
 
 func polish_building_materials(node: Node3D, kind: String) -> void:
+	if kind == "workshop": return # Shared vertex-coloured parts already use the camp material.
 	# Cinematic meshes have multiple steel, paint and concrete surfaces. Keep
 	# those source materials for the per-surface obstruction shader conversion.
 	if world.cinematic_art_enabled and kind in ["generator", "lab", "laboratory", "gate", "shelter"]: return
@@ -751,4 +773,5 @@ func update_building(node: Node3D, data: Dictionary) -> void:
 			var flame: Node3D = model.get_node(name)
 			flame.visible = complete
 			flame.scale = Vector3(1+sin(clock*7)*0.09,1+(sin(clock*11)*0.15)*rain_dampen,1+cos(clock*9)*0.08)
+	if data.kind == "workshop": node.refresh(world, data)
 	CampDetail.update(self, node, data)

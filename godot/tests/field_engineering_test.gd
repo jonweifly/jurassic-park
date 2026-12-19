@@ -103,6 +103,7 @@ func run() -> void:
 	w.outfit_action("craft",shop.id,"repair_bot")
 	w.outfitting.update(35)
 	check(w.outfitting.data().robots.size() == 1 and w.outfitting.data().jobs.is_empty(),"Finished robot deploys automatically")
+	check(w.robots.visuals[0].find_children("*","Label3D",true,false).is_empty() and w.visuals[shop.id].find_children("*","Label3D",true,false).is_empty(),"Workshop and repair drone are identified by form, not floating captions")
 	target.hp = 20.0
 	var wood: int = w.session.wood
 	for frame in range(1200): w.robots.update(.05)

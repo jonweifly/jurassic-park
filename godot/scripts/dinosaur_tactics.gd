@@ -69,7 +69,7 @@ func share_sighting(d: Node3D, seen: Dictionary) -> void:
 		ally.set_meta("ai_awareness", 4.0)
 		ally.path_cooldown = 0
 		shared = true
-	if shared: world.sound.play_at("roar", d.position, -6)
+	if shared: world.sound.play_dinosaur(d)
 
 func flank(d: Node3D, dt: float) -> bool:
 	if not enabled(d) or d.get_meta("species") != "raptor" or ai.state(d) != "alert": return false

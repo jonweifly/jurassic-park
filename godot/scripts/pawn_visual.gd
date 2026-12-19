@@ -9,6 +9,7 @@ const SurvivorMotion = preload("res://scripts/survivor_motion.gd")
 const DinosaurDetail = preload("res://scripts/dinosaur_detail.gd")
 var contact: RefCounted
 var motion: RefCounted
+var survivor_detail: Node3D
 var dinosaur_detail: Node3D
 var rifle_sling: BoneAttachment3D
 var rifle_grip: Node3D
@@ -54,7 +55,10 @@ func _ready() -> void:
 		if rig:
 			contact = SurvivorContact.new(self, rig)
 			if not contact.ready(): contact = null
-			else: motion = SurvivorMotion.new(contact)
+			else:
+				motion = SurvivorMotion.new(contact)
+				preload("res://scripts/survivor_kit.gd").attach(self, rig)
+				survivor_detail = preload("res://scripts/survivor_detail.gd").attach(self, rig)
 
 static func box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
@@ -168,6 +172,7 @@ func make_equipment() -> void:
 
 func show_equipment(action: String, carrying: bool, cargo_kind: String) -> void:
 	if not work_equipment: return
+	if survivor_detail: survivor_detail.set_action(action)
 	axe.visible = action == "chop" and not saw_equipped
 	if action != "chop": axe.rotation_degrees = tool_rotation_degrees
 	chainsaw.visible = action == "chop" and saw_equipped
@@ -194,8 +199,13 @@ func play(action: String, dt: float) -> void:
 	if contact: contact.clear()
 	var clip: StringName = clips.get(action,action)
 	if state != action:
+		var blend := .08
+		if motion:
+			if action in ["idle","carry_idle"]: blend = .16
+			if action == "attack": blend = .055
+			if action == "death": motion.reset_stride()
 		state = action
-		if player.has_animation(clip): player.play(clip,0.08)
+		if player.has_animation(clip): player.play(clip,blend)
 		else: push_warning("Visual is missing animation: " + str(clip))
 	player.advance(dt)
 
@@ -241,9 +251,12 @@ func correct_work(action: String, target: Vector3, phase: float) -> void:
 func work_tip() -> Vector3:
 	return contact.tip(state) if contact and state in ["chop", "mine", "build"] else get_parent().global_position + Vector3.UP
 
-func locomotion_reference_speed(action: String) -> float:
+func locomotion_reference_speed(action: String, speed: float = 0.0) -> float:
 	var clip: StringName = clips.get(action,action)
-	if player.has_animation(clip): return locomotion_stride / maxf(0.01,player.get_animation(clip).length)
+	var stride := locomotion_stride
+	if motion and action in ["walk","carry"]:
+		stride = motion.stride_length(speed, action == "carry")
+	if player.has_animation(clip): return stride / maxf(0.01,player.get_animation(clip).length)
 	return 2.5
 
 var outfit_signature := ""

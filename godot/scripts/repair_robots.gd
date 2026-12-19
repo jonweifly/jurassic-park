@@ -1,11 +1,12 @@
 extends RefCounted
 ## Shared camp utility drones. Only the host spends wood and runs repairs.
-const Visual = preload("res://scripts/pawn_visual.gd")
+const Drone = preload("res://scripts/repair_visual.gd")
 var world: Node
 var visuals: Array[Node3D] = []
 var routes := {}
 var targets := {}
 var retry := {}
+var footprints := {}
 func _init(owner: Node) -> void: world = owner
 
 func deploy(workshop: Dictionary) -> void:
@@ -23,28 +24,50 @@ func sync_visuals() -> void:
 	var robots: Array = world.outfitting.data().robots
 	while visuals.size() > robots.size(): visuals.pop_back().queue_free()
 	while visuals.size() < robots.size():
-		var node := Node3D.new()
+		var node := Drone.new()
 		node.name = "RepairRobot"
 		world.add_child(node)
-		Visual.box(node,Vector3(.65,.30,.62),Vector3.ZERO,Color("7c9c8b"))
-		Visual.box(node,Vector3(.35,.12,.28),Vector3(0,.20,0),Color("d7bd75"))
-		for x in [-.43,.43]:
-			for z in [-.35,.35]:
-				Visual.box(node,Vector3(.40,.06,.12),Vector3(x,.05,z),Color("314b40"))
-		Visual.box(node,Vector3(.10,.34,.10),Vector3(0,-.28,.32),Color("d6be80"))
-		var label := Label3D.new()
-		label.text = "维修"
-		label.font = world.hud.font
-		label.font_size = 22
-		label.pixel_size = .012
-		label.position.y = .6
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		node.add_child(label)
 		world.vision.shade(node)
 		visuals.append(node)
-	for i in range(robots.size()):
-		visuals[i].position = robots[i].position + Vector3.UP*.9
-		visuals[i].visible = world.vision.is_visible(world.board.cell_at(robots[i].position))
+	if robots.is_empty(): return
+	var online: bool = world.session.technologies.has("mechanical") and world.session.supply() >= world.session.demand()
+	for i in robots.size():
+		var robot: Dictionary = robots[i]
+		var powered: bool = online and not world.session.building(robot.workshop).is_empty()
+		var target: Dictionary = world.session.building(targets.get(i, -1))
+		var aim := Vector3.INF
+		var half := Vector2(.91, .91)
+		if powered and world.session.wood > 0 and not target.is_empty() and target.remaining <= 0 and target.hp < world.Catalog.max_health(target) and routes.get(i, []).is_empty():
+			var at: Vector3 = world.board.point(target.cell)
+			if robot.position.distance_to(at) <= 2.9:
+				aim = at
+				half = footprint(target, at)
+		visuals[i].visible = world.vision.is_visible(world.board.cell_at(robot.position))
+		visuals[i].pose(robot.position, powered, aim, world.scenery.clock, i, world.preferences.values.quality > 0, half)
+
+# Horizontal half-extent of a building's visible shell, so the torch meets its
+# actual wall rather than a fixed two-metre plot. Measured once per building.
+func footprint(target: Dictionary, center: Vector3) -> Vector2:
+	var key := int(target.id)
+	if footprints.has(key): return footprints[key]
+	var node: Node3D = world.visuals.get(key)
+	var half := Vector2(.91, .91)
+	if node and node.is_inside_tree():
+		var bounds := AABB()
+		var found := false
+		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			if not mesh.is_visible_in_tree() or mesh.mesh == null: continue
+			# Ignore ground decals, smoke cards and other flat or lofted extras.
+			var box: AABB = mesh.global_transform * mesh.get_aabb()
+			if box.size.y < .12 or box.position.y - center.y > 1.2: continue
+			bounds = bounds.merge(box) if found else box
+			found = true
+		if found:
+			var low := bounds.position - center
+			var high := bounds.end - center
+			half = Vector2(clampf(maxf(-low.x, high.x), .3, .97), clampf(maxf(-low.z, high.z), .3, .97))
+	footprints[key] = half
+	return half
 
 func find_job(index: int, robot: Dictionary) -> void:
 	var workshop: Dictionary = world.session.building(robot.workshop)
@@ -56,6 +79,7 @@ func find_job(index: int, robot: Dictionary) -> void:
 		if route.is_empty() and robot.position.distance_to(world.board.point(b.cell)) > 2.9: continue
 		targets[index] = b.id
 		routes[index] = route
+		footprints.erase(int(b.id))
 		return
 
 func update(dt: float) -> void:
