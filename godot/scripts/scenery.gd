@@ -148,11 +148,14 @@ func update_view(dt: float = 0.0) -> void:
 				mat.set_shader_parameter("wetness",world.weather.wetness)
 		if ground:
 			ground.set_shader_parameter("wetness",world.weather.wetness)
+			ground.set_shader_parameter("rain_power",world.weather.rain)
+			ground.set_shader_parameter("weather_clock",world.weather.clock)
 			ground.set_shader_parameter("build_preview",not world.build_mode.is_empty() and not world.paused)
 			ground.set_shader_parameter("builder_position",world.hero.position)
 		if water:
 			water.set_shader_parameter("weather_clock",world.weather.clock)
 			water.set_shader_parameter("wind_power",world.weather.wind)
+			water.set_shader_parameter("rain_power",world.weather.rain)
 	if buildable_dirty and buildable_texture:
 		buildable_texture.update(buildable_image)
 		buildable_dirty = false
@@ -726,6 +729,10 @@ func show_tent_occupant(node: Node3D, occupied: bool) -> void:
 
 func update_building(node: Node3D, data: Dictionary) -> void:
 	var complete: bool = data.remaining <= 0
+	# Construction and refitting can change a roof without changing navigation.
+	if world.weather and node.get_meta("roof_complete", false) != complete:
+		node.set_meta("roof_complete", complete)
+		world.weather.roof_revision = -1
 	if data.kind == "tower": TowerVisuals.update(self, node, data)
 	if node.has_node("CampDressing"):
 		node.get_node("CampDressing").visible = complete and world.preferences.values.quality > 0 and not (data.kind == "tower" and not data.get("refit", "").is_empty())

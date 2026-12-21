@@ -135,7 +135,10 @@ func host(mode: String = "standard", selected_port: int = DEFAULT_PORT, password
 				elif task.task == "return": world.outfitting.return_home()
 				)
 		world.paused=false
-	else: world.start_session(duration,mode)
+	else:
+		world.start_session(duration,mode)
+		# Co-op rooms have no run seed; draw weather here and replicate it with the session.
+		world.session.weather_seed = randi_range(1, 999999999)
 	status="房间已创建 · 等待朋友加入"
 	decorate_pawn(1)
 	return ""

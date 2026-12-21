@@ -259,6 +259,29 @@ func run() -> void:
 	var health_before: float = world.hero.health
 	step(3)
 	expect(world.hero.health < health_before, "Replanning inside the final adjacent cell must finish approaching melee range")
+	reset_arena()
+	# The exposed-survivor preference must obey fog too.
+	world.session.mode = "standard"
+	world.hero.position = Vector3(10, 0, 1)
+	var hunter := spawn(Vector3(1, 0, 1))
+	world.session.elapsed = 50.0
+	expect(world.dino_ai.visible_target(hunter).get("kind") == "hero", "A raptor sees an exposed survivor nine metres away")
+	world.session.elapsed = 900.0
+	expect(world.dino_ai.visible_target(hunter).is_empty(), "Fog hides that survivor even from tactical target selection")
+	world.hero.position.x = 7.0
+	expect(world.dino_ai.visible_target(hunter).get("kind") == "hero", "Fog still allows close encounters")
+	# Real movement produces simulation noise even with sound disabled.
+	world.hero.position.x = 3.0
+	world.hero.route = PackedVector3Array([Vector3(9,0,1)])
+	world.session.elapsed = 50.0
+	world.advance_survivor(0.45)
+	expect(world.dino_ai.audible_noise(hunter).get("source_kind") == "hero", "Footsteps are audible in calm weather")
+	world.session.elapsed = 440.0
+	expect(world.dino_ai.audible_noise(hunter).is_empty(), "Heavy rain masks the same footsteps")
+	world.dino_ai.noises.clear()
+	world.hero.route.clear()
+	world.advance_survivor(0.45)
+	expect(world.dino_ai.noises.is_empty(), "A stationary survivor emits no footsteps")
 	world.queue_free()
 	await create_timer(0.15).timeout
 	print("DINOSAUR AI: ", checks, " checks, ", failures, " failures")

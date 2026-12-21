@@ -3,6 +3,7 @@ extends RefCounted
 ## these meter values are provisional and intentionally local rather than map-wide.
 const Specials = preload("res://scripts/dinosaur_specials.gd")
 const Tactics = preload("res://scripts/dinosaur_tactics.gd")
+const Weather = preload("res://scripts/weather.gd")
 const SENSES = {
 	"small_raptor": {"sight": 8.0, "leash": 24.0, "wander": 6.0, "hearing": 0.9},
 	"raptor": {"sight": 10.0, "leash": 30.0, "wander": 8.0, "hearing": 1.0},
@@ -216,7 +217,13 @@ func update_death(d: Node3D, dt: float) -> void:
 		d.queue_free()
 
 func senses_for(d: Node3D) -> Dictionary:
-	return SENSES.get(d.get_meta("ai_species", "raptor"), SENSES.raptor)
+	var base: Dictionary = SENSES.get(d.get_meta("ai_species", "raptor"), SENSES.raptor)
+	# Keep every targeting path, including pack tactics, on the same sight radius.
+	var factor := Weather.sight_factor(world.session.weather())
+	if factor >= 1.0: return base
+	var senses := base.duplicate()
+	senses.sight *= lerpf(1.0, factor, 0.6)
+	return senses
 
 func visible_target(d: Node3D) -> Dictionary:
 	var senses := senses_for(d)
@@ -272,7 +279,8 @@ func has_line_of_sight(from: Vector3, to: Vector3) -> bool:
 	return world.vision.clear_line(world.board.cell_at(from), world.board.cell_at(to))
 
 func audible_noise(d: Node3D) -> Dictionary:
-	var hearing: float = senses_for(d).hearing
+	# Rain and gales mask footsteps, gunfire and work noise.
+	var hearing: float = senses_for(d).hearing * Weather.hearing_factor(world.session.weather())
 	var best := -INF
 	var heard: Dictionary = {}
 	for event in noises:

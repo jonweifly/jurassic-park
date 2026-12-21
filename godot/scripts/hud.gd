@@ -622,7 +622,7 @@ func make_start() -> void:
 	col.add_child(seed_row)
 	seed_row.add_child(label("探索编号", 14))
 	content_seed_input = LineEdit.new()
-	content_seed_input.placeholder_text = "留空随机；输入编号重玩相同事件与委托"
+	content_seed_input.placeholder_text = "留空随机，输入编号重玩相同天气、事件与委托"
 	content_seed_input.max_length = 9
 	content_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_seed_input.add_theme_font_override("font", font)
@@ -904,7 +904,7 @@ func refresh(dt: float) -> void:
 	# Containers remember their previous extent; actively release that space after
 	# an expanded briefing or extraction state becomes shorter again.
 	quest_box.reset_size()
-	status_label.text = "%s · %s · 击退 %d\n%s" % [s.stage_name(), world.Regions.NAMES[world.Regions.at(world.hero.position)], s.kills, "断电：防御与研究停止" if s.demand() > s.supply() else "营地供电正常"]
+	status_label.text = "%s · %s · 击退 %d\n%s" % [s.stage_name(), world.Regions.NAMES[world.Regions.at(world.hero.position)], s.kills, power_status(s)]
 	refresh_island(s)
 	var b: Dictionary = world.selected_building()
 	if b.is_empty():
@@ -1025,6 +1025,12 @@ func refresh(dt: float) -> void:
 	pause_title.text = "成功撤离失落岛屿" if s.phase == "won" else (("幸存者已阵亡" if world.hero.health <= 0 else "未能及时撤离") if s.phase == "lost" else "营地已暂停")
 	if world.coop.ui: world.coop.ui.refresh()
 
+func power_status(s: RefCounted) -> String:
+	if s.power_outage() > 0.0 and s.has_completed("generator"):
+		return "雷击跳闸 · %d 秒后重启电网" % ceili(s.power_outage())
+	if s.supply() < s.demand(): return "断电：防御与研究停止"
+	return "营地供电正常"
+
 func refresh_island(s: RefCounted) -> void:
 	var card := IslandRun.offer(s)
 	signal_button.visible = not card.is_empty()
@@ -1043,7 +1049,7 @@ func refresh_island(s: RefCounted) -> void:
 	if s.island_run.boss: line = "预留撤离通路 · 检查急救包和电力"
 	elif seconds <= 18: line = IslandRun.next_wave(s, due).note
 	elif s.elapsed < 120: line += "   ·   施工 +35%%  %d 秒" % ceili(120.0 - s.elapsed)
-	if s.supply() < s.demand(): line = "营地断电 · 尽快恢复供电"
+	if s.supply() < s.demand() or (s.power_outage() > 0.0 and s.has_completed("generator")): line = power_status(s)
 	var counter := "首波准备" if s.island_run.wave == 0 else "第 %d 波" % s.island_run.wave
 	status_label.text = "%s   /   %s   ·   击退 %d\n%s" % [s.stage_name(), counter, s.kills, line]
 	status_label.add_theme_color_override("font_color", Color("ffb186") if s.supply() < s.demand() or (seconds <= 18 and not s.island_run.boss) else Color("accec0"))

@@ -605,8 +605,7 @@ func _physics_process(dt: float) -> void:
 	scenery.clock += dt
 	crowd.rebuild(survivors() + dinosaurs)
 	hero.navigation = board
-	hero.advance(dt)
-	hero.position.y = board.layout.height_at(hero.position.x, hero.position.z)
+	advance_survivor(dt)
 	vision.tick(dt)
 	if hero.health > 0:
 		update_order(dt)
@@ -634,7 +633,8 @@ func _physics_process(dt: float) -> void:
 	if hero.health > hero.max_health * 0.5: low_health_warned = false
 	var outage: bool = session.supply() < session.demand()
 	if outage and not outage_warned:
-		hud.toast("营地断电：防御与研究停止，请修复或补建发电站。")
+		if session.power_outage() > 0.0 and session.has_completed("generator"): hud.toast("雷击跳闸，约 %d 秒后电网自动重启。" % ceili(session.power_outage()))
+		else: hud.toast("营地断电：防御与研究停止，请修复或补建发电站。")
 		sound.play_ui("warning")
 	outage_warned = outage
 	if (coop.all_down() if coop.active else hero.health <= 0):
@@ -1094,6 +1094,15 @@ func spawn_dinosaur(at: Vector3 = Vector3(10000, 0, 0), species: String = "rapto
 	d.visible = vision.is_visible(board.cell_at(d.position))
 	return d
 
+func advance_survivor(dt: float) -> void:
+	# Both players advance on the host. Use saved travel distance, independent of
+	# animation, mute settings and frame rate, to emit one quiet noise per stride.
+	var before := floori(hero.travelled / 1.6)
+	hero.advance(dt)
+	hero.position.y = board.layout.height_at(hero.position.x, hero.position.z)
+	if floori(hero.travelled / 1.6) > before and hero.health > 0 and not hero.is_sheltered():
+		dino_ai.emit_noise(hero.position, 5.0 if hero.carrying else 4.5, "hero", survivor_id(hero), 0.4)
+
 func update_dinosaurs(dt: float) -> void:
 	# Also supports direct simulation/test calls, and incorporates newly spawned units.
 	crowd.rebuild(survivors() + dinosaurs)
@@ -1215,6 +1224,8 @@ func start_session(duration: float, mode: String = "classic", content_seed: int 
 		session.wood = 0
 	session.mode = mode
 	session.duration = duration
+	# The run seed also draws the weather, so a replayed seed replays its storms.
+	session.weather_seed = maxi(content_seed, 0)
 	if Features.peripheral_enabled and Session.PROFESSIONS.has(profession): session.profession = profession
 	hero.speed = session.survivor_speed()
 	hero.max_health = session.survivor_max_health()

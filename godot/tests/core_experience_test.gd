@@ -63,6 +63,9 @@ func test_research() -> void:
 	expect(s.harvest_level == 3 and is_equal_approx(s.work_multiplier(), 1.35) and is_equal_approx(s.defense_multiplier(), 1.3), "Completed progression applies real gameplay multipliers")
 	s.duration = 1500
 	s.elapsed = 1350
+	# The reference tempest hits this camp during late radio research.
+	expect(s.power_outage() > 0.0 and not s.begin_research("radio").is_empty() and s.research_job.is_empty(), "A surge suspends new research")
+	s.tick(s.power_outage() + 0.01)
 	expect(s.begin_research("radio").is_empty(), "Radio research available after investment")
 	s.tick(60)
 	expect(s.duration == 1500, "Late radio cannot postpone an already earlier rescue")

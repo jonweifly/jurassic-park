@@ -152,12 +152,19 @@ func show_event(title: String, detail: String, color: Color = Color("efc493")) -
 	layout_messages()
 	queue_redraw()
 
-func weather_event(kind: int) -> void:
+func weather_event(kind: int, prior: int = -1) -> void:
 	match kind:
-		1: show_event("天气转坏", "大风会压低环境声，先确认电力和围栏状态。", Color("d3c38d"))
-		2: show_event("阵雨开始", "地面变湿，树冠和营地灯光会更明显。", Color("9ec9d2"))
-		3: show_event("雷雨来临", "短暂闪电后会有雷声，留在防线附近更安全。", Color("b7c6e4"))
-		_: show_event("天气放晴", "雨水正在退去，岛屿能见度逐步恢复。", Color("d5d19c"))
+		1: show_event("天气转坏", "大风压低了环境声，恐龙也更难听清动静。", Color("d3c38d"))
+		2: show_event("阵雨开始", "雨声会掩盖脚步和施工声，恐龙更难循声找来。", Color("9ec9d2"))
+		3: show_event("雷雨来临", "闪电过后，雷声来得越快，落点越近。近雷可能让电网跳闸。", Color("b7c6e4"))
+		4: show_event("天色转阴", "云层压低，光线变暗，可能要下雨了。", Color("b9c2c0"))
+		5: show_event("飘起细雨", "细雨慢慢打湿地面，雨声能稍稍掩盖动静。", Color("a9c6cc"))
+		6: show_event("浓雾弥漫", "你和恐龙都看不远。通电的箭塔仍能照亮远处。", Color("c9d2cf"))
+		7: show_event("暴风雨", "狂风暴雨，落雷更频繁，电网更容易跳闸。", Color("aeb9d8"))
+		8: show_event("雨过天晴", "阳光透出云层，屋檐和树冠还会滴一会儿水。", Color("e3d39a"))
+		_:
+			if prior == 6: show_event("雾气散去", "视野逐渐恢复。", Color("d5d19c"))
+			else: show_event("天气放晴", "风停云散，岛屿能见度良好。", Color("d5d19c"))
 
 func building_hit(b: Dictionary, amount: float) -> void:
 	var at: Vector3 = world.board.point(b.cell)

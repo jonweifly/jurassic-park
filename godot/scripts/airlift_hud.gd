@@ -57,11 +57,15 @@ func refresh() -> void:
 		warning.text = "%d 秒后%s出发  →  %s" % [maxi(0, ceili(due - .00001)), target, "发电站" if redirects else "H 点"]
 	if not alarm.visible: return
 	alarm.disabled = w.paused or a.generator > 0 or source.is_empty()
-	alarm.tooltip_text = "每局一次。把新出发的追兵引向发电站，已出发的不会掉头。断电或发电站损毁会中止警报。"
+	alarm.tooltip_text = "每局一次。把新出发的追兵引向发电站，已出发的不会掉头。电力不足或发电站损毁会中止警报。雷击只会暂停诱敌，倒计时继续。"
 	if running:
 		alarm.text = "正在诱敌  ·  %d 秒   /   已引开 %d 波" % [ceili(a.until - s.game_time() - .00001), a.diverted]
+	elif a.until > s.game_time() and s.power_outage() > 0.0:
+		alarm.text = "雷击暂停诱敌  ·  警报剩余 %d 秒" % ceili(a.until - s.game_time())
 	elif a.generator > 0:
 		alarm.text = "警报已结束  ·  引开 %d 波" % a.diverted
+	elif s.power_outage() > 0.0 and s.has_completed("generator"):
+		alarm.text = "雷击跳闸 · 等待复电"
 	elif source.is_empty():
 		alarm.text = "营地警报不可用 · 需要发电站供电"
 	elif due >= Plan.duration(a):

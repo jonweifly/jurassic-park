@@ -25,6 +25,8 @@ func run() -> void:
 	make_world()
 	expect(world.coop.host("standard",port).is_empty(),"Coop host starts")
 	world.coop.make_pawn(2)
+	var weather_seed: int = world.session.weather_seed
+	expect(weather_seed > 0, "A fresh room draws its own weather")
 	var map_packet: Dictionary = world.coop.replication.world_packet(true)
 	expect(map_packet.get("map_id", "") == world.map_id, "World snapshot identifies its map")
 	var original_wood: int = world.session.wood
@@ -160,6 +162,7 @@ func run() -> void:
 	world.free()
 	make_world()
 	expect(world.coop.host("standard",port,"",true).is_empty(),"New room restores saved coop world")
+	expect(world.session.weather_seed == weather_seed, "Restoring a room keeps its original weather")
 	expect(world.coop.pawns.size()==2 and world.coop.partner.state.worker.cargo==3 and world.coop.partner.state.worker.cargo_kind=="gold","Restore preserves both survivors and does not duplicate cargo")
 	expect(world.coop.partner.state.order == "field" and world.outfitting.data().actors["2"].task == "explore", "Coop reload replans guest exploration instead of leaving stale task")
 	# Patrol fixtures from the earlier shared-AI assertions may land beside the

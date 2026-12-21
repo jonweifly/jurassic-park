@@ -5,7 +5,7 @@ const VARIANT_FILES = [
 	"click_soft", "click_confirm", "ready_2", "deposit_2", "complete_2", "warning_2", "rescue_2", "won_2", "lost_2",
 	"chop_2", "hammer_2", "mine_2", "step_2", "step_3", "shot_2", "bow_2", "electric_2", "gate_2", "hit_2", "roar_2", "collapse_2"
 ]
-const ENVIRONMENT_FILES = ["small_raptor_call_1","small_raptor_call_2","raptor_call_1","raptor_call_2","young_trex_call_1","young_trex_call_2","trex_call_1","trex_call_2","wind_breeze","wind_gale","rain","thunder_1","thunder_2","jungle_day","jungle_night"]
+const ENVIRONMENT_FILES = ["small_raptor_call_1","small_raptor_call_2","raptor_call_1","raptor_call_2","young_trex_call_1","young_trex_call_2","trex_call_1","trex_call_2","wind_breeze","wind_gale","rain","thunder_1","thunder_2","thunder_crack","thunder_roll","jungle_day","jungle_night"]
 const FOLEY = [
 	"step_grass", "step_grass_2", "step_grass_3", "step_water", "step_water_2", "step_water_3",
 	"rex_stomp", "rex_stomp_2", "rex_breath", "rex_breath_2",

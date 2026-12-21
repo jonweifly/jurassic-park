@@ -18,6 +18,8 @@ uniform float wind_power = 0.16;
 uniform float ripple_normal_scale = 0.34;
 uniform float water_roughness = 0.52;
 uniform bool island_biomes = false;
+uniform float rain_power = 0.0;
+#include "res://shaders/rain_ripples.gdshaderinc"
 
 varying vec3 water_position;
 
@@ -67,6 +69,11 @@ void fragment() {
 	vec2 slope = vec2(ripple_height(p+vec2(e,0.0),t)-h,ripple_height(p+vec2(0.0,e),t)-h)/e;
 	float ripple_fade = 1.0-smoothstep(0.10,0.38,length(fwidth(water_position.xz)));
 	slope *= gust*ripple_normal_scale*ripple_fade;
+	// Raindrop rings: large enough to read from the tactical camera, faded out
+	// before they alias when the camera pulls far back.
+	float rain_fade = (1.0-smoothstep(0.08,0.24,length(fwidth(water_position.xz))))*step(0.02,rain_power);
+	vec3 drops = rain_fade > 0.0 ? rain_ripples(water_position.xz*1.15,t*1.5,0.24+0.5*rain_power)*rain_fade : vec3(0.0);
+	slope += drops.xy*0.5*rain_power;
 
 	// Warp only the inner fade band; the zero-depth edge remains transparent.
 	float shore_warp = (noise(water_position.xz*0.11)-0.5)*0.045;
@@ -102,6 +109,7 @@ void fragment() {
 		color += vec3(.24,.29,.23)*(glint+.17*light_bands);
 		bed_transmission = mix(bed_transmission,max(bed_transmission,.78),smoothstep(.07,.35,water_depth));
 	}
+	color += vec3(0.10,0.12,0.12)*drops.z*rain_power;
 
 	float fresnel = pow(1.0-clamp(dot(normalize(NORMAL),normalize(-VERTEX)),0.0,1.0),3.2);
 
@@ -115,7 +123,7 @@ void fragment() {
 	// Water meshes have no UV tangent frame. Supply a world-space wave normal
 	// transformed to view space, stable under both camera rotation and panning.
 	NORMAL = normalize((VIEW_MATRIX*vec4(-slope.x,1.0,-slope.y,0.0)).xyz);
-	ROUGHNESS = clamp(water_roughness+(1.0-gust)*0.08+h*0.025,0.0,1.0);
+	ROUGHNESS = clamp(water_roughness+(1.0-gust)*0.08+h*0.025+rain_power*0.06,0.0,1.0);
 	SPECULAR = 0.36*sight;
 	METALLIC = 0.0;
 }

@@ -14,7 +14,8 @@ const MAX_DAMAGE_MULTIPLIER := 1.9
 
 static func camp_metrics(session: RefCounted) -> Dictionary:
 	var result := {"dps": 0.0, "durability": 0.0, "buildings": 0, "towers": 0, "tech": 0.0}
-	var powered: bool = session.supply() >= session.demand()
+	# A brief lightning trip does not change installed defenses or wave difficulty.
+	var powered: bool = session.power_capacity() >= session.demand()
 	for b in session.buildings:
 		if b.hp <= 0 or b.remaining > 0: continue
 		result.buildings += 1

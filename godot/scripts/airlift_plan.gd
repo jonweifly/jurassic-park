@@ -44,7 +44,10 @@ static func duration(a: Dictionary) -> int:
 	return BASE_SECONDS + a.recovered * RECOVERY_SECONDS
 
 static func generator(s: RefCounted) -> Dictionary:
-	if s.supply() < s.demand(): return {}
+	return {} if s.power_outage() > 0.0 else connected_generator(s)
+
+static func connected_generator(s: RefCounted) -> Dictionary:
+	if s.power_capacity() < s.demand(): return {}
 	# Commit to one specific source. Losing it cannot teleport the alarm.
 	var id: int = s.island_run.airlift.generator
 	if id > 0:
@@ -73,14 +76,16 @@ static func trigger(w: Node) -> void:
 	w.dino_ai.emit_noise(at, 26.0, "building", source.id, 1.0)
 	w.sound.play_decoy(at)
 	w.encounter.show_event("营地警报已拉响", "接下来 %d 秒，新追兵将扑向发电站。已经出发的恐龙仍在活动。" % duration(a), Color("ffd38a"))
-	w.hud.toast("诱敌中 · 发电站被毁或断电将提前中止警报")
+	w.hud.toast("诱敌中 · 雷击会暂停警报，发电站被毁会中止警报")
 
 static func tick(w: Node) -> void:
 	var s = w.session
 	if not s.island_run.has("airlift") or s.phase not in ["playing", "evacuate"]: return
 	reveal(w)
 	var a: Dictionary = s.island_run.airlift
-	if a.until > s.game_time() and generator(s).is_empty():
+	# A surge mutes the alarm without consuming a second activation. Its original
+	# expiry still applies, and a destroyed generator cannot be replaced in place.
+	if a.until > s.game_time() and connected_generator(s).is_empty():
 		a.until = 0.0
 		w.hud.toast("营地警报中断 · 供电失效，后续追兵会前往 H 点")
 		w.sound.play_ui("warning")

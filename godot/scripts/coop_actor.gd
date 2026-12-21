@@ -31,8 +31,7 @@ func run(action: Callable) -> Variant:
 
 func tick(dt: float) -> void:
 	run(func():
-		world.hero.advance(dt)
-		world.hero.position.y = world.board.layout.height_at(world.hero.position.x,world.hero.position.z)
+		world.advance_survivor(dt)
 		if world.hero.health <= 0: return
 		world.update_order(dt)
 		world.worker.update(dt)

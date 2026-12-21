@@ -24,7 +24,7 @@ func world_packet(full: bool = false) -> Dictionary:
 	tree_stocks = trees
 	var fields: Array = Save.SESSION_FIELDS.duplicate()
 	fields.erase("adventure")
-	return {"full":full,"map_id":world.map_id,"session":Save.fields(world.session,fields+["kills_by_species", "outfitting", "deposit_reserves"]),"trees":changes,
+	return {"full":full,"map_id":world.map_id,"session":Save.fields(world.session,fields+["kills_by_species", "outfitting", "deposit_reserves", "weather_seed"]),"trees":changes,
 		"explored":world.vision.explored.keys(),"focus":world.defense.focus_uid,"players":actor_packet()}
 
 func pawn_packet(pawn: Node3D) -> Dictionary:

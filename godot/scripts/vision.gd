@@ -2,6 +2,7 @@ extends RefCounted
 const Features = preload("res://scripts/feature_policy.gd")
 ## Shared vision data drives world shading, enemy rendering, targeting and minimap.
 const Board = preload("res://scripts/board.gd")
+const Weather = preload("res://scripts/weather.gd")
 var world: Node
 var visible_cells: Dictionary = {}
 var explored: Dictionary = {}
@@ -78,14 +79,17 @@ func tick(dt: float) -> void:
 
 func update() -> void:
 	visible_cells.clear()
-	# Sight radii are provisional, shared by rendering and combat.
+	# Sight radii are provisional, shared by rendering and combat. Fog closes in on
+	# survivors and, more gently, on camp lights; tower searchlights cut through.
+	var fog := Weather.sight_factor(world.session.weather())
 	for survivor in world.survivors():
-		if survivor.health > 0: reveal(survivor.position, 22.0 if Features.peripheral_enabled and world.session.game_time() < world.session.adventure.get("scan_until", 0.0) else (9.0 if world.night else 15.0))
+		if survivor.health > 0: reveal(survivor.position, 22.0 if Features.peripheral_enabled and world.session.game_time() < world.session.adventure.get("scan_until", 0.0) else (9.0 if world.night else 15.0) * fog)
 	for b in world.session.buildings:
 		if b.hp <= 0 or b.remaining > 0: continue
 		var radius := 6.0
 		if b.kind == "tent": radius = 10.0
 		if b.kind == "fire": radius = 14.0
+		radius *= lerpf(1.0, fog, 0.5)
 		if b.kind == "tower" and world.session.supply() >= world.session.demand(): radius = maxf(16.0, world.Catalog.attack_range(b))
 		reveal(world.board.point(b.cell), radius)
 	image.fill(Color.BLACK)

@@ -1,4 +1,5 @@
 extends SceneTree
+const Weather = preload("res://scripts/weather.gd")
 var checks := 0
 var failures := 0
 var capture := AudioEffectCapture.new()
@@ -77,17 +78,35 @@ func run() -> void:
 	expect(sound.voices.filter(func(v):return v.playing).all(func(v):return not v.stream_paused),"Resume releases positional cues")
 	for voice in sound.voices: voice.stop()
 	world.weather.preview_kind = -1
-	world.session.elapsed = 436.9
+	# A real near or mid-field strike from the first storm whose thunder window
+	# no neighbouring strike overlaps; the saved clock then steps across it.
+	var bolt := {}
+	for k in range(floori(395.0 / Weather.STRIKE_SLOT), floori(485.0 / Weather.STRIKE_SLOT)):
+		var s := Weather.strike_at(k)
+		if s.is_empty() or s.reach == 2: continue
+		var alone := true
+		for j in [k - 1, k + 1]:
+			var other := Weather.strike_at(j)
+			if not other.is_empty() and other.time + other.delay > s.time - 0.1 and other.time + other.delay < s.time + s.delay + 0.1: alone = false
+		if alone:
+			bolt = s
+			break
+	expect(not bolt.is_empty(),"The first storm schedules a visible strike")
+	var thunder_key: String = "thunder_crack" if bolt.reach == 0 else "thunder_%d" % (1 + bolt.slot % 2)
+	world.session.elapsed = bolt.time - 0.05
 	world.weather.update()
-	world.session.elapsed = 437.02
+	world.session.elapsed = bolt.time + 0.04
 	world.weather.update()
-	expect(world.weather.flash > 0.1 and not sound.voices.any(func(v):return v.playing),"Storm flashes before the delayed thunder cue")
-	world.session.elapsed = 438.8
+	expect(world.weather.flash > 0.1 and world.weather.bolt.visible and not sound.voices.any(func(v):return v.playing),"Storm flashes and draws the bolt before the delayed thunder cue")
+	world.session.elapsed = bolt.time + bolt.delay + 0.05
 	world.weather.update()
-	expect(sound.voices.any(func(v):return v.playing and v.stream==sound.streams.thunder_2),"Thunder fires once after the lightning delay")
+	expect(sound.voices.any(func(v):return v.playing and v.stream==sound.streams[thunder_key]),"Thunder fires once after a distance-dependent delay: "+thunder_key)
 	for voice in sound.voices: voice.stop()
 	world.weather.update()
 	expect(not sound.voices.any(func(v):return v.playing),"Repeated weather evaluation never duplicates a thunder event")
+	world.session.elapsed = bolt.time + 30.0
+	world.weather.update()
+	expect(not sound.voices.any(func(v):return v.playing) and not world.weather.bolt.visible,"Skipping ahead or loading never replays missed thunder")
 	for player in sound.loops.values(): player.play()
 	world.weather.preview_kind = 3
 	world.update_lighting()
@@ -96,6 +115,7 @@ func run() -> void:
 	expect(world.weather.drops.emitting and world.weather.drops.amount == 900,"Native storm starts bounded high-quality rain emitter")
 	expect(world.weather.splashes != null and world.weather.splashes.emitting and world.weather.splashes.amount == 11,"Storm enables a bounded high-quality ground splash sample")
 	expect(world.weather.flash_overlay != null,"Storm creates a screen-space lightning flash layer")
+	expect(world.weather.rain_overlay.visible and world.weather.screen_layer.layer < world.hud.layer,"Storm shows screen rain beneath the HUD")
 	expect(sound.loops.rain.volume_db > -15 and sound.loops.wind_gale.volume_db > -20,"Storm drives rain and gale ambience")
 	var ambience: float = sound.loops.rain.volume_db
 	sound.cooldowns.clear()
@@ -112,7 +132,41 @@ func run() -> void:
 	expect(world.weather.splashes.amount == 3,"Low quality reduces splash particles without changing weather")
 	world.weather.preview_kind = 0
 	world.weather.update()
-	expect(not world.weather.drops.emitting,"Clear weather stops rain emission")
+	expect(not world.weather.drops.emitting and not world.weather.rain_overlay.visible,"Clear weather stops rain emission and screen rain")
+	# Use a real building and the nearby harvest trees. A newly completed roof
+	# must start dripping without requiring a camera pan or navigation change.
+	world.prepare_demo()
+	world.weather.preview_kind = 8
+	world.session.elapsed = 20.0
+	for i in 2: world.update_lighting()
+	var runoff = world.weather.drips
+	expect(runoff.visible and runoff.multimesh.visible_instance_count <= Weather.DRIP_LIMITS[0], "Clearing retains bounded runoff in low quality")
+	expect(world.weather.light_overlay.visible and not world.weather.rain_overlay.visible, "Sun shafts replace screen rain in a daylight clearing")
+	var roof: Dictionary = world.session.buildings[0]
+	var center: Vector3 = world.board.point(roof.cell)
+	var has_roof := func():
+		for i in runoff.multimesh.instance_count:
+			var pos: Vector3 = runoff.multimesh.get_instance_transform(i).origin
+			if Vector2(pos.x-center.x, pos.z-center.z).length() < 1.3: return true
+		return false
+	expect(has_roof.call(), "Canvas sides drip above the tent footprint")
+	roof.remaining = 1.0
+	world.scenery.update_building(world.visuals[roof.id], roof)
+	world.weather.update()
+	expect(not has_roof.call() and runoff.multimesh.instance_count > 36, "Unfinished roofs are dry while nearby trees still drip")
+	roof.remaining = 0.0
+	world.scenery.update_building(world.visuals[roof.id], roof)
+	world.weather.update()
+	expect(has_roof.call(), "Completing a roof refreshes runoff without moving the camera")
+	world.session.elapsed = 87.0
+	for i in 2: world.update_lighting()
+	expect(not world.weather.light_overlay.visible, "A nighttime clearing never draws a rainbow")
+	world.weather.preview_kind = 6
+	world.weather.update()
+	expect(world.weather.mist.visible and not runoff.visible, "Dry fog has mist without runoff")
+	world.weather.preview_kind = 0
+	world.weather.update()
+	expect(not world.weather.mist.visible and not runoff.visible, "Clear skies release both weather layers")
 	# Player preferences still control all new buses.
 	sound.levels.Effects = 0
 	sound.levels.Ambience = 0

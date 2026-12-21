@@ -127,7 +127,7 @@ static func update(scenery: RefCounted, building: Node3D, data: Dictionary) -> v
 		if detail.has_node("LampLight"):
 			var lamp_light: OmniLight3D = detail.get_node("LampLight")
 			var weather: Variant = scenery.world.get("weather")
-			var storm_flicker: float = 0.82 + 0.18 * sin(clock * 3.7) if weather and weather.kind == 3 else 1.0
+			var storm_flicker: float = 0.82 + 0.18 * sin(clock * 3.7) if weather and weather.kind in [3, 7] else 1.0
 			lamp_light.visible = light.visible and status > 0 and scenery.world.preferences.values.quality > 0
 			lamp_light.light_energy = (0.0 if status == 0 else (0.72 if status == 1 else 0.34)) * storm_flicker
 	if detail.has_node("DamageSmoke"):

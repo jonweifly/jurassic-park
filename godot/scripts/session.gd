@@ -2,6 +2,7 @@ extends RefCounted
 const Catalog = preload("res://scripts/catalog.gd")
 const Features = preload("res://scripts/feature_policy.gd")
 const Dinosaurs = preload("res://scripts/dinosaur_catalog.gd")
+const Weather = preload("res://scripts/weather.gd")
 
 var wood: int = 0 # Provisional: inherited starting lumber still needs verification.
 var gold: int = 10
@@ -16,6 +17,17 @@ var evacuation_elapsed: float = 0.0
 var kills: int = 0
 var kills_by_species: Dictionary = {}
 var mode := "classic"
+# Drives the run's weather sequence and lightning. 0 is the reference schedule.
+var weather_seed := 0:
+	set(value):
+		if value == weather_seed: return
+		weather_seed = value
+		weather_cache_time = -1.0
+		outage_cache_time = -1.0
+var weather_cache_time := -1.0
+var weather_cache: Dictionary = {}
+var outage_cache_time := -1.0
+var outage_cache := 0.0
 
 func record_kill(species: String) -> void:
 	kills += 1
@@ -174,7 +186,27 @@ func stage_name() -> String:
 func game_time() -> float:
 	return elapsed + evacuation_elapsed
 
+## Weather at the current game time; gameplay reads this, never the visuals.
+func weather() -> Dictionary:
+	var time := game_time()
+	if time != weather_cache_time or weather_cache.is_empty():
+		weather_cache_time = time
+		weather_cache = Weather.sample(time, weather_seed)
+	return weather_cache
+
+## Seconds until the grid recovers from a lightning surge; 0 when none.
+func power_outage() -> float:
+	var time := game_time()
+	if time != outage_cache_time:
+		outage_cache_time = time
+		outage_cache = Weather.outage_at(time, weather_seed)
+	return outage_cache
+
 func supply() -> int:
+	# A close strike trips the whole grid for a few seconds, then it recovers.
+	return 0 if power_outage() > 0.0 else power_capacity()
+
+func power_capacity() -> int:
 	var value := 2 if Features.peripheral_enabled and game_time() < adventure.get("power_until", 0.0) else 0
 	for b in buildings:
 		if b.hp > 0 and b.remaining <= 0:
@@ -196,6 +228,7 @@ func can_afford(kind: String) -> String:
 		if not has_completed(requirement): return "需要先建成" + Catalog.BUILDINGS[requirement].name
 	if wood < spec.wood: return "木材不足"
 	if gold < spec.gold: return "黄金不足"
+	if spec.power > 0 and power_outage() > 0.0: return "雷击跳闸，请等待电网恢复"
 	if spec.power > 0 and demand() + spec.power > supply(): return "电力不足，请先建成发电站"
 	return ""
 

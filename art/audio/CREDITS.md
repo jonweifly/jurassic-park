@@ -13,7 +13,7 @@ Retrieved 2026-09-19. Original pages, exact download URLs and SHA-256 checksums 
 
 Game adaptations: selected and crossfaded roar/exhalation excerpts, moderate speed changes for body size, sub-rumble removal, presence EQ, soft compression, loudness normalization and endpoint fades. The four species / two variants are built reproducibly by `art/scripts/build_dinosaur_audio.py`. `dinosaur-manifest.json` records the resulting sources, duration, level and hashes. These are designed creature effects based on animal samples, not recordings of prehistoric dinosaurs or audio copied from a film.
 
-The previous oscillator-generated dinosaur calls have been retired. `generate_environment_media.py` now only builds weather audio and terrain material channels and cannot overwrite these calls.
+The previous oscillator-generated dinosaur calls have been retired. `generate_environment_media.py` now only builds weather audio and terrain material channels and cannot overwrite these calls. `build_thunder_audio.py` adds a near crack and a distant roll from filtered noise; no recorded samples are used.
 
 The updated adult and young tyrannosaur calls layer throat, bellow and exhale
 excerpts from both recordings. The close breaths and hisses in

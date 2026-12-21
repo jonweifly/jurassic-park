@@ -14,7 +14,6 @@ static func begin(w: Node, seed_value: int) -> void:
 	w.airlift_practice = true
 	w.start_session(1500.0, "standard", seed_value)
 	var s = w.session
-	s.elapsed = s.duration - 60.0
 	s.rescue_warned = true
 	s.island_run.wave = 12
 	s.island_run.event = 3
@@ -32,6 +31,9 @@ static func begin(w: Node, seed_value: int) -> void:
 		b.remaining = 0.0
 		w.board.block_building(cell, b.id)
 		w.create_building_visual(b)
+	# Build the starting camp before advancing the clock. A surge at the entry
+	# time should temporarily disable existing towers, never remove them.
+	s.elapsed = s.duration - 60.0
 	s.wood = 20
 	s.gold = 16
 	var gear: Dictionary = w.outfitting.actor()

@@ -53,7 +53,7 @@ static func snapshot(w: Node) -> Dictionary:
 		if d.get_instance_id() == w.hero.target_id: target_uid = d.get_meta("save_id")
 	return {
 		"version": VERSION, "map": w.map_id, "terrain_revision": TERRAIN_REVISION, "saved_at": int(Time.get_unix_time_from_system() * 1000000),
-		"session": fields(w.session, SESSION_FIELDS + ["island_run", "kills_by_species", "outfitting", "deposit_reserves"]), "survival": fields(w.session, SURVIVAL_FIELDS), "worker": fields(w.worker, WORKER_FIELDS),
+		"session": fields(w.session, SESSION_FIELDS + ["island_run", "kills_by_species", "outfitting", "deposit_reserves", "weather_seed"]), "survival": fields(w.session, SURVIVAL_FIELDS), "worker": fields(w.worker, WORKER_FIELDS),
 		"hero": fields(w.hero, PAWN_FIELDS), "hero_visual": visual_state(w.hero), "animals": animals, "trees": stocks,
 		"explored": w.vision.explored.duplicate(), "rng_seed": w.rng.seed, "rng_state": w.rng.state,
 		"spawn_clocks": w.spawn_clocks.duplicate(true), "order": w.order, "order_target": w.order_target,
@@ -148,6 +148,8 @@ static func validate(data: Dictionary) -> String:
 			if not id is String or not reserve is int or reserve < 0 or reserve > 10000: return "存档矿区余量无效"
 	# Older version-three saves retain their total without inventing species history.
 	if not preload("res://scripts/island_run.gd").valid(s.get("island_run", {})): return "存档救援行动无效"
+	# Saves from before weather seeds simply keep the reference sequence.
+	if s.has("weather_seed") and (not s.weather_seed is int or s.weather_seed < 0 or s.weather_seed > 999999999): return "存档天气序列无效"
 	if s.kills < 0: return "存档击杀总数无效"
 	if s.has("kills_by_species"):
 		if not s.kills_by_species is Dictionary: return "存档击杀统计无效"
@@ -316,6 +318,7 @@ static func apply(w: Node, data: Dictionary) -> void:
 	# Only call on a freshly instantiated island, after validate().
 	restore_fields(w.session, data.session, SESSION_FIELDS)
 	w.session.island_run = data.session.get("island_run", {}).duplicate(true)
+	w.session.weather_seed = int(data.session.get("weather_seed", 0))
 	preload("res://scripts/airlift_plan.gd").sync_marker(w)
 	w.session.deposit_reserves = data.session.get("deposit_reserves", {}).duplicate(true)
 	w.session.outfitting = data.session.get("outfitting", {}).duplicate(true)

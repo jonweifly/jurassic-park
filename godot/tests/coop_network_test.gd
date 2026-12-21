@@ -75,7 +75,7 @@ func run_host() -> void:
 	world.session.wood=1000
 	world.session.gold=1000
 	var host_position: Vector3 = world.hero.position
-	signal_phase("listening")
+	signal_phase("listening", {"seed":world.session.weather_seed})
 	await until(func(): return world.coop.guest_peer>0,"Authenticated second process joins")
 	await wait_phase("moved")
 	expect(world.hero.position.is_equal_approx(host_position),"Guest movement does not move the host")
@@ -170,6 +170,17 @@ func run_host() -> void:
 	expect(world.coop.pawns[2].get_instance_id()==partner_id,"Reconnect retains same pawn, health and cargo")
 	world.paused=false
 	await wait_phase("rejoined")
+	# Send an actual late-game strike while the clock is held still. The client
+	# must derive the same outage locally from the seed and replicated time.
+	world.set_physics_process(false)
+	world.session.weather_seed = 52
+	world.session.elapsed = 1440.0
+	world.coop.world_clock = 0.0
+	signal_phase("surge", {"left":world.session.power_outage()})
+	await wait_phase("surge-received")
+	world.session.elapsed = 1443.0
+	world.coop.world_clock = 0.0
+	await wait_phase("restored")
 	world.coop.close_transport()
 	signal_phase("host-closed")
 	await wait_phase("client-done")
@@ -180,6 +191,8 @@ func run_client() -> void:
 	if not world.coop.connected: return
 	expect(world.coop.local_slot==2 and world.hero==world.coop.pawns[2],"Client controls its own survivor")
 	expect(world.session.wood==1000 and world.session.buildings.size()==8,"Late join restores shared camp and resources")
+	var room := await wait_phase("listening")
+	expect(world.session.weather_seed > 0 and world.session.weather_seed == int(room.seed), "Client receives the host weather seed")
 	signal_phase("admitted")
 	await capture("05-client-joined")
 	var start: Vector3 = world.hero.position
@@ -276,8 +289,15 @@ func run_client() -> void:
 	world.sound.set_process(false)
 	expect(world.coop.join("127.0.0.1",port,"camp").is_empty(),"Reconnect uses same session token")
 	await until(func(): return world.coop.connected,"Reconnect receives current snapshot")
+	expect(world.session.weather_seed == int(room.seed), "Reconnect retains the weather sequence")
 	expect(world.worker.delivered>0,"Reconnect preserves personal work history")
 	signal_phase("rejoined")
+	var surge := await wait_phase("surge")
+	await until(func(): return world.session.weather_seed == 52 and world.session.elapsed == 1440.0, "The strike clock and seed reach the client")
+	expect(world.session.supply() == 0 and is_equal_approx(world.session.power_outage(), float(surge.left)), "Both peers agree on the outage countdown")
+	signal_phase("surge-received")
+	await until(func(): return world.session.elapsed == 1443.0 and world.session.supply() > 0, "Client power returns when the host clock advances")
+	signal_phase("restored")
 	await wait_phase("host-closed")
 	await until(func(): return not world.coop.connected,"Host shutdown disables guest commands")
 	var elapsed: float = world.session.elapsed

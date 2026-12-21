@@ -16,8 +16,11 @@ uniform sampler2D soil_surface : source_color, filter_linear_mipmap_anisotropic,
 uniform sampler2D litter_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_surface : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wetness = 0.0;
+uniform float rain_power = 0.0;
+uniform float weather_clock = 0.0;
 uniform bool build_preview = false;
 uniform vec3 builder_position;
+#include "res://shaders/rain_ripples.gdshaderinc"
 varying vec3 terrain_position;
 varying vec3 terrain_normal;
 float hash(vec2 p) { vec3 q=fract(vec3(p.x,p.y,p.x)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z); }
@@ -159,13 +162,30 @@ void fragment() {
 	float wet_stain=wetness*(1.0-snow)*(0.25+low_spots*.75);
 	earth=mix(earth,earth*vec3(.72,.87,.95),wet_stain*.45);
 	earth*=1.0-wetness*(1.0-snow)*0.10;
+	// Standing water fills the detail map's low spots and real hollows on flat,
+	// open ground, grows and dries with wetness, and rain rings its surface.
+	// Pools are metre-scale and favour trodden soil; thick turf mostly just darkens.
+	float level_ground=smoothstep(.95,.988,terrain_normal.y)*(1.0-snow)*(1.0-rock)*(1.0-floor_blend*.7);
+	float trodden=clamp(bare*1.15+camp*.5,0.0,1.0);
+	float pool_mask=noise(terrain_position.xz*.43+vec2(5.3,1.7))*.52+noise(terrain_position.xz*1.15+vec2(1.3,7.9))*.13+low_spots*.16+hollow*.28+trodden*.24;
+	float pool_level=mix(.97,.725,smoothstep(.30,.95,wetness));
+	float soaked=level_ground*step(.08,wetness);
+	float margin=smoothstep(pool_level-.07,pool_level,pool_mask)*soaked;
+	float puddle=smoothstep(pool_level,pool_level+.025,pool_mask)*soaked;
+	vec3 drops=vec3(0.0);
+	if (puddle>.002 && rain_power>.02) drops=rain_ripples(terrain_position.xz*1.3,weather_clock*1.45,.22+.5*rain_power)*relief_fade;
+	// Dark soaked rim, then a still surface that mirrors the grey sky.
+	earth=mix(earth,earth*.58,margin*.55);
+	earth=mix(earth,mix(earth*.35,vec3(.25,.31,.33),.62),puddle*.9);
+	earth+=vec3(.14,.16,.17)*drops.z*puddle*rain_power;
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(-drops.x*.32,1.0,-drops.y*.32,0.0)).xyz,puddle));
  ALBEDO=earth;
  AO=1.0-hollow*.23-canopy*.12;
  float material_roughness=mix(.94,.81,rock);
  material_roughness=mix(material_roughness,.87,floor_blend*(1.0-camp));
  material_roughness=clamp(material_roughness+(surface.a-.5)*.10,.76,.98);
- ROUGHNESS=mix(material_roughness,.48,wetness*(.25+low_spots*.65)*(1.0-grass*.3));
-	SPECULAR=mix(.18,.28,wetness);
+ ROUGHNESS=mix(mix(material_roughness,.48,wetness*(.25+low_spots*.65)*(1.0-grass*.3)),.07,puddle);
+	SPECULAR=mix(mix(.18,.28,wetness),.5,puddle);
  if (build_preview && distance(terrain_position.xz,builder_position.xz)<12.0) {
   float allowed=texture(buildable_map,terrain_position.xz/256.0+vec2(0.5)).r;
   float stripe=step(0.78,fract((terrain_position.x+terrain_position.z)*2.0));

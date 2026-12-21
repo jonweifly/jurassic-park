@@ -56,17 +56,22 @@ func run() -> void:
 	w.set_process(false)
 	w.set_physics_process(false)
 	DisplayServer.window_set_size(Vector2i(1280, 800))
-	w.weather.preview_kind = 0
 	await settle()
 	await click(w.hud.practice_button)
 	check(w.airlift_practice and w.started and not w.paused and w.session.elapsed == 1440.0, "Practice uses real start button")
+	# Keep the real random practice site. Seed 115 trips the grid at 1459.23 s,
+	# just before the alarm becomes available, and power returns at 1465.23 s.
+	w.session.weather_seed = 115
+	w.update_lighting()
 	await shot("practice")
 	await advance(25)
 	check(w.hud.airlift_display.alarm.visible and w.hud.extraction_button.visible, "Both tactical orders are available")
+	check(w.session.power_outage() > 0 and w.hud.airlift_display.alarm.disabled and "雷击跳闸" in w.hud.airlift_display.alarm.text, "Surge locks the alarm and explains why")
 	w.hud.notification_time = 0
 	w.encounter.event_clock = 0
 	await shot("warning")
 	await advance(17)
+	check(w.session.power_outage() == 0 and not w.hud.airlift_display.alarm.disabled, "Power returns and enables the alarm without reconstruction")
 	await click(w.hud.airlift_display.alarm)
 	check(w.Airlift.active(w.session), "Real click starts a powered alarm")
 	await click(w.hud.extraction_button)

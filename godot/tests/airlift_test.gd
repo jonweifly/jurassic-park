@@ -160,6 +160,25 @@ func decoy() -> void:
 	check(not Plan.active(s), "Restoring power cannot recharge a spent alarm")
 	w.free()
 
+func lightning() -> void:
+	var w := set_up()
+	var s = w.session
+	s.weather_seed = 0
+	s.duration = 1360.0
+	s.elapsed = 1340.0
+	Plan.reveal(w)
+	Plan.trigger(w)
+	check(Plan.active(s), "A powered alarm starts before a surge")
+	var until: float = s.island_run.airlift.until
+	s.elapsed = 1350.0
+	Plan.tick(w)
+	w.hud.refresh(0)
+	check(not Plan.active(s) and "雷击暂停" in w.hud.airlift_display.alarm.text, "A surge stops diversion even with no other power demand")
+	s.elapsed += s.power_outage() + 0.01
+	Plan.tick(w)
+	check(Plan.active(s) and s.island_run.airlift.until == until, "Power returns without extending the alarm")
+	w.free()
+
 func full_island() -> void:
 	var w := set_up()
 	var s = w.session
@@ -180,6 +199,10 @@ func full_island() -> void:
 	w.free()
 
 func practice() -> void:
+	var storm := island()
+	Practice.begin(storm, 52)
+	check(storm.session.power_outage() > 0 and storm.session.buildings.size() == Practice.CAMP.size(), "Starting practice mid-surge preserves all prebuilt defenses")
+	storm.free()
 	for seed_value in [1, 2, 4]:
 		var w := island()
 		Practice.begin(w, seed_value)
@@ -201,6 +224,7 @@ func run() -> void:
 	Save.directory = "user://airlift_test_%s" % Time.get_ticks_usec()
 	selection()
 	decoy()
+	lightning()
 	full_island()
 	practice()
 	print("AIRLIFT: ", checks, " checks, ", failures, " failures")
